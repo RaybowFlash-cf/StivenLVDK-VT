@@ -67,7 +67,14 @@ $userLarp = @{}
 Get-ChildItem env:LARP_* | ForEach-Object { $userLarp[$_.Name] = $_.Value; Remove-Item "env:$($_.Name)" }
 $env:LARP_CACHE_DIR = Join-Path $here 'cache'
 $env:LARP_DATA_DIR = Join-Path $here 'data'
-$env:LARP_FRAME_RATE = $opt['frame_rate']
+# VT (P0-3): o limite de FPS escolhido no F10/settings.ini ganha do options.ini.
+$setIniEarly = Join-Path $here 'data\7952987A\settings.ini'
+$iniRate = $null
+if (Test-Path $setIniEarly) {
+    $m = Select-String -Path $setIniEarly -Pattern '^\s*frame_rate\s*=\s*(\d+)' | Select-Object -First 1
+    if ($m) { $iniRate = $m.Matches[0].Groups[1].Value }
+}
+$env:LARP_FRAME_RATE = if ($iniRate) { $iniRate } else { $opt['frame_rate'] }
 $env:LARP_DLSS_PATH = Join-Path $bin 'dlss'
 $env:LARP_FSR_PATH = Join-Path $bin 'fsr'
 $env:LARP_DLSS_PRESET = 'K'   # DLSS K. Etapa 11: E -> K (E deu menos fluidez). Original do larp: M.
