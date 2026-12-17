@@ -983,6 +983,9 @@ if (-not $gpu.Nvidia) {
 $gpuUnsupported = [bool]$gpu.Name -and -not $gpu.Nvidia -and -not $gpu.Amd
 # ETAPA 80: placa AMD abre o nucleo do Larp (bin\larp-amd\larp.exe) em vez do VODKA. Geradores: MVFG (ate 6x) e FSR (2x).
 if ($gpu.Amd) {
+    # VT (P0-2): na AMD o padrao e conservador (FSR 2x), nao o dlss/4x da UI da NVIDIA.
+    # Medido na RX 7600: geração de quadros ligada é o gatilho do device-hung (0x887A0006).
+    if (-not $state.amd_safe) { $state.mode = 'fsr'; $state.mult = '2x'; $state.amd_safe = $true }
     $win.FindName('GpuWarnTitle').Text = 'Placa AMD: o jogo abre com o núcleo do Larp (em teste)'
     $win.FindName('GpuWarnText').Text = "Sua placa: $($gpu.Name). O VODKA só funciona em NVIDIA, então o launcher usa o Larp, que tem suporte a AMD. Os saves são os mesmos. Algumas placas AMD ainda podem ter crashes."
     $win.FindName('GpuWarnMore').Visibility = 'Collapsed'
