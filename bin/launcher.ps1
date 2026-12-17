@@ -1090,7 +1090,11 @@ function Set-IniValue([string]$path, [string]$key, [string]$value, [string]$sep)
     } else {
         $text = [regex]::Replace($text, $pattern, "$key$sep$value")
     }
-    [IO.File]::WriteAllText($path, $text)
+    # VT (P1): escrita atomica com backup - o INI nunca fica pela metade se algo cair no meio.
+    Copy-Item -LiteralPath $path -Destination "$path.bak" -Force -ErrorAction SilentlyContinue
+    $tmp = "$path.tmp"
+    [IO.File]::WriteAllText($tmp, $text)
+    Move-Item -LiteralPath $tmp -Destination $path -Force
 }
 
 function Test-GameOpen { [bool](Get-Process vodka, vodka-gtx16, larp -ErrorAction SilentlyContinue) }
