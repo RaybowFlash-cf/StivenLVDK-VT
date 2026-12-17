@@ -1084,8 +1084,12 @@ if ($env:STIVENLARP_LAUNCHER_PAGE -eq 'guide') { $win.FindName('NavGuide').IsChe
 function Set-IniValue([string]$path, [string]$key, [string]$value, [string]$sep) {
     $text = [IO.File]::ReadAllText($path)
     $pattern = '(?m)^' + [regex]::Escape($key) + '\s*=[^\r\n]*'
-    if (-not [regex]::IsMatch($text, $pattern)) { throw "$key não encontrado em $path" }
-    $text = [regex]::Replace($text, $pattern, "$key$sep$value")
+    # VT (P0-4): chave ausente nao aborta mais o JOGAR - ela e acrescentada no fim.
+    if (-not [regex]::IsMatch($text, $pattern)) {
+        $text = $text.TrimEnd() + "`r`n$key$sep$value`r`n"
+    } else {
+        $text = [regex]::Replace($text, $pattern, "$key$sep$value")
+    }
     [IO.File]::WriteAllText($path, $text)
 }
 
