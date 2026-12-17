@@ -311,6 +311,14 @@ if (Test-Path $stateFile) {
             </StackPanel>
           </Border>
 
+          <!-- VT (P2-14): aviso amarelo de memoria do sistema (pagefile/commit baixo). So avisa: o JOGAR nunca e bloqueado por isso. -->
+          <Border x:Name="MemoryWarn" Background="#2A230F" BorderBrush="#E8C547" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,14" Visibility="Collapsed">
+            <StackPanel>
+              <TextBlock Text="Memória do sistema: atenção antes de jogar" FontSize="15" FontWeight="SemiBold" Foreground="#F2D465"/>
+              <TextBlock x:Name="MemoryWarnText" Style="{StaticResource Hint}" FontSize="13"/>
+            </StackPanel>
+          </Border>
+
           <!-- ETAPA 95: teclas dentro do jogo. O F9 tem tres toques nos dois nucleos: FPS, painel completo, desligado -->
           <Border Background="#120E12" BorderBrush="#2E1824" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,14">
             <Grid>
@@ -1073,6 +1081,30 @@ function Get-PagefileText {
 }
 $pfText = Get-PagefileText
 $win.FindName('GuidePagefile').Text = $pfText; $win.FindName('GuidePagefilePop').Text = $pfText
+
+# VT (P2-14): prontidao de memoria (pagefile/commit e RAM livre) antes de jogar.
+# Regra do aviso: commit limit abaixo de 40 GB ou pagefile configurado que nao esta ativo.
+# Devolve o texto do aviso, ou $null quando esta tudo certo. So avisa: nunca bloqueia o JOGAR.
+function Test-MemoryReady {
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+        $commitGb = [math]::Round($os.TotalVirtualMemorySize / 1MB, 1)   # KB -> GB (limite de commit)
+        $freeRamGb = [math]::Round($os.FreePhysicalMemory / 1MB, 1)     # KB -> GB
+        $pf = @(Get-CimInstance Win32_PageFileUsage -ErrorAction Stop)
+        $pfMb = [int](($pf | Measure-Object AllocatedBaseSize -Sum).Sum)
+        $cfg = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' -Name PagingFiles -ErrorAction SilentlyContinue).PagingFiles | Where-Object { $_ })
+        $missing = ($cfg.Count -gt 0 -and $pf.Count -eq 0)
+        if ($commitGb -ge 40 -and -not $missing) { return $null }
+        $drives = @($pf | ForEach-Object { $_.Name.Substring(0, 2).ToUpper() } | Sort-Object -Unique) -join ', '
+        $stateText = if ($missing) { "o arquivo de paginação configurado ($($cfg -join '; ')) não está ativo agora" }
+                     elseif ($pf.Count -eq 0) { 'o arquivo de paginação está desligado' }
+                     else { "paginação ativa ($pfMb MB em $drives)" }
+        return "Commit limit em $commitGb GB (RAM livre: $freeRamGb GB) e $stateText. Com o jogo pesado, isso pode travar a abertura.`nIsso precisa de admin para ajustar: abra o PowerShell como administrador, rode o comando abaixo e reinicie o PC (ou use sysdm.cpl > Desempenho > Memória virtual).`nGet-CimInstance Win32_ComputerSystem | Set-CimInstance -Property @{ AutomaticManagedPagefile = `$true }"
+    } catch { return $null }
+}
+$memWarn = Test-MemoryReady
+if ($memWarn) { $win.FindName('MemoryWarnText').Text = $memWarn; $win.FindName('MemoryWarn').Visibility = 'Visible' }
+
 $guide = $win.FindName('Guide')
 if (-not $state.guide_seen) { $guide.Visibility = 'Visible' }
 if ($env:STIVENLARP_LAUNCHER_SNAPSHOT) { $guide.Visibility = $(if ($env:STIVENLARP_LAUNCHER_FORCE_GUIDE) { 'Visible' } else { 'Collapsed' }) }   # so para conferir o visual
