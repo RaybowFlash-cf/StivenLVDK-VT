@@ -60,7 +60,11 @@ if ($opt['stream_budget'] -notmatch '^(default|[1-9][0-9]{0,6})$') {
 }
 
 # Only these switches: none taken over from the shell this is started in.
-Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }
+# VT: o que o usuario definiu no ambiente e guardado e reaplicado no fim, para nao
+# derrubar mitigacoes de driver (ex.: LARP_AMD_GLASS_PREPASS=0, que evita o
+# travamento do shader de vidro na RX 7600; LARP_SKIP_PIPELINES; LARP_KILLS_GO_ON).
+$userLarp = @{}
+Get-ChildItem env:LARP_* | ForEach-Object { $userLarp[$_.Name] = $_.Value; Remove-Item "env:$($_.Name)" }
 $env:LARP_CACHE_DIR = Join-Path $here 'cache'
 $env:LARP_DATA_DIR = Join-Path $here 'data'
 $env:LARP_FRAME_RATE = $opt['frame_rate']
@@ -120,6 +124,9 @@ if ($Larp) {
     # abre como -Mvfg (gerador do proprio larp). Para voltar o modo antigo, veja HISTORICO-MUDANCAS.txt.
 }
 # $env:LARP_HDR = '1'
+
+# VT: as variaveis do usuario voltam por cima dos padroes acima.
+foreach ($k in $userLarp.Keys) { Set-Item "env:$k" $userLarp[$k] }
 
 $logs = Join-Path $here 'logs'
 New-Item -ItemType Directory -Force $env:LARP_CACHE_DIR, $env:LARP_DATA_DIR, $logs | Out-Null
