@@ -1,0 +1,3793 @@
+diff --git a/apps/larp/src/mods.rs b/apps/larp/src/mods.rs
+index 78ce9e1..eaf8318 100644
+--- a/apps/larp/src/mods.rs
++++ b/apps/larp/src/mods.rs
+@@ -194,7 +194,9 @@ pub fn start_ultrawide(game_dir: Option<&Path>) {
+ /// [`larp_ultrawide`]'s any-resolution patches, which this then starts
+ /// with that size whatever the Ultrawide toggle says.
+ fn unlisted_resolution() -> Option<(u32, u32)> {
+-    let text = std::env::var("LARP_RESOLUTION").ok()?;
++    // StivenLVDK: the launcher names the size chosen in `settings.ini` here: the mods
++    // start before that file is read, and LARP_RESOLUTION would fix the F10 row.
++    let text = std::env::var("LARP_RESOLUTION").or_else(|_| std::env::var("STIVENLVDK_RESOLUTION")).ok()?;
+     let (w, h) = larp_game::settings::output_choice(&text)?;
+     (!larp_game::settings::title_lists(w, h)).then_some((w, h))
+ }
+diff --git a/crates/larp-game/src/settings.rs b/crates/larp-game/src/settings.rs
+index 9272ed5..4f485cd 100644
+--- a/crates/larp-game/src/settings.rs
++++ b/crates/larp-game/src/settings.rs
+@@ -286,10 +286,11 @@ impl Setting {
+ 
+ 
+     /// Whether the option is given at the launch alone, by its environment
+-    /// variable: the output size, which the launcher passes through
+-    /// `LARP_RESOLUTION` instead of writing into `settings.ini`.
++    /// variable. StivenLVDK: none is. The output size is read from
++    /// `settings.ini` and chosen in the F10 menu too (`LARP_RESOLUTION`
++    /// still wins over the file).
+     pub const fn at_launch(&self) -> bool {
+-        matches!(self.target, Target::OutputSize { .. })
++        false
+     }
+ }
+ 
+@@ -392,19 +393,19 @@ pub const SETTINGS: &[Setting] = &[
+         // camera, the UI and the render pools its aspect.
+         target: Target::OutputSize { width_at: 0x654, height_at: 0x658 },
+         choices: &[
+-            c("3840x2400", size(3840, 2400)),
+-            c("3840x2160", size(3840, 2160)),
+-            c("3440x1440", size(3440, 1440)),
+-            c("2560x1600", size(2560, 1600)),
+-            c("2560x1440", size(2560, 1440)),
+-            c("1920x1200", size(1920, 1200)),
+-            c("1920x1080", size(1920, 1080)),
+-            c("1680x1050", size(1680, 1050)),
+-            c("1664x936", size(1664, 936)),
+-            c("1280x800", size(1280, 800)),
+             c("1280x720", size(1280, 720)),
++            c("1280x800", size(1280, 800)),
++            c("1664x936", size(1664, 936)),
++            c("1680x1050", size(1680, 1050)),
++            c("1920x1080", size(1920, 1080)),
++            c("1920x1200", size(1920, 1200)),
++            c("2560x1440", size(2560, 1440)),
++            c("2560x1600", size(2560, 1600)),
++            c("3440x1440", size(3440, 1440)),
++            c("3840x2160", size(3840, 2160)),
++            c("3840x2400", size(3840, 2400)),
+         ],
+-        when: When::Start("the title makes its window and back buffers at this size once, at start"),
++        when: When::Start("o jogo cria a janela neste tamanho uma vez só, ao abrir"),
+         env: Some("LARP_RESOLUTION"),
+     },
+     Setting {
+@@ -515,7 +516,7 @@ pub const SETTINGS: &[Setting] = &[
+         label: "Frame generation",
+         about: "Pictures generated between the title's frames: one, two or three to each (2x to 4x; FSR is 2x; XeSS is 2x on NVIDIA/AMD and up to 4x on Intel Arc). Needs DLSS, FSR or XeSS upscaling.",
+         target: Target::FrameGeneration,
+-        choices: &[c("off", 0.0), c("2x", 1.0), c("3x", 2.0), c("4x", 3.0)],
++        choices: &[c("off", 0.0), c("2x", 1.0), c("3x", 2.0), c("4x", 3.0), c("5x", 4.0), c("6x", 5.0)],
+         when: When::Now,
+         env: Some("LARP_FRAME_GENERATION"),
+     },
+@@ -877,10 +878,10 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn resolution_offers_listed_and_patched_sizes_in_descending_order() {
++    fn resolution_offers_listed_and_patched_sizes_in_ascending_order() {
+         let def = SETTINGS.iter().find(|s| s.key == "resolution").unwrap();
+         let sizes: Vec<(u32, u32)> = def.choices.iter().map(|c| size_of(c.value)).collect();
+-        assert!(sizes.windows(2).all(|pair| pair[0] > pair[1]));
++        assert!(sizes.windows(2).all(|pair| pair[0] < pair[1]));
+         for (w, h) in TITLE_SIZES {
+             assert!(sizes.contains(&(w, h)), "{w}x{h}");
+             assert!(title_lists(w, h));
+@@ -908,7 +909,8 @@ mod tests {
+     #[test]
+     fn ultrawide_preset_requests_the_any_resolution_patches_at_launch() {
+         let def = SETTINGS.iter().find(|s| s.key == "resolution").unwrap();
+-        assert!(def.at_launch());
++        // StivenLVDK: chosen in the F10 menu too.
++        assert!(!def.at_launch());
+         assert_eq!(def.env, Some("LARP_RESOLUTION"));
+         let (w, h) = output_choice(" 3440X1440 ").unwrap();
+         assert_eq!((w, h), (3440, 1440));
+diff --git a/crates/larp-gpu/src/dlssfg.rs b/crates/larp-gpu/src/dlssfg.rs
+index f1dc9c5..b5f4588 100644
+--- a/crates/larp-gpu/src/dlssfg.rs
++++ b/crates/larp-gpu/src/dlssfg.rs
+@@ -94,8 +94,8 @@ use windows::core::Interface;
+ use crate::host::{Host, HostList, transition};
+ use crate::object::This;
+ 
+-/// The most frames generated to one of the title's (a 4x rate).
+-const MOST_GENERATED: u32 = 3;
++/// The most frames generated to one of the title's (a 6x rate; StivenLarp: was 3, a 4x rate).
++const MOST_GENERATED: u32 = 5;
+ 
+ /// The state our input copies are in between the lists that use them.
+ const INPUT_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+@@ -466,7 +466,7 @@ fn available_dlss() -> Result<u32, String> {
+     if CAMERA_SOURCE.get().is_none() {
+         return Err(NO_CAMERA_HOOK.to_owned());
+     }
+-    // The MFG Unlocker generates up to 4x whatever Streamline reports (#198).
++    // The MFG Unlocker generates up to 6x (StivenLarp) whatever Streamline reports (#198).
+     if crate::streamline::mfg_unlocker_loaded() {
+         return Ok(MOST_GENERATED);
+     }
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 71b32c3..a3a8937 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -15657,7 +15657,7 @@ impl Meter {
+             self.caption = Some(buffer);
+         }
+         let Some(caption) = &self.caption else { return };
+-        let text = format!(" | larp {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
++        let text = format!(" | StivenLVDK {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
+         let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
+         text.push(0);
+         // Setting the text waits for the window's thread (a title thread,
+@@ -16267,6 +16267,7 @@ fn window_gone(hwnd: HWND) {
+     }
+ }
+ 
++
+ /// The DPI of the monitor the picture's window is on, and the height of the
+ /// window's client area in that monitor's pixels: for the size of what the
+ /// layer draws over the picture (`crate::overlay`). Asked as a thread that
+diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
+index 9e8df02..cac656b 100644
+--- a/crates/larp-gpu/src/overlay.rs
++++ b/crates/larp-gpu/src/overlay.rs
+@@ -107,7 +107,19 @@ const PLACES: [Place; 3] = [Place::Middle, Place::Corner, Place::Top];
+ /// more at each show, over all places).
+ struct Slot {
+     shown: AtomicBool,
+-    panel: Mutex<Option<(u64, Panel)>>,
++    panel: Mutex<Option<(u64, Content)>>,
++}
++
++/// StivenLVDK (porte do menu novo do Larp): pinta uma imagem para uma saida
++/// `width` x `height`: o tamanho e os pixels (RGBA, linhas de cima para baixo;
++/// o alfa diz o quanto cada pixel cobre o quadro), ou nada se nao couber.
++pub type Painter = std::sync::Arc<dyn Fn(u32, u32) -> Option<(u32, u32, Vec<[u8; 4]>)> + Send + Sync>;
++
++/// O que um lugar mostra: um painel de texto, ou uma imagem pintada pelo dono.
++#[derive(Clone)]
++enum Content {
++    Panel(Panel),
++    Painted(Painter),
+ }
+ 
+ static SLOTS: [Slot; 3] = [const { Slot { shown: AtomicBool::new(false), panel: Mutex::new(None) } }; 3];
+@@ -119,6 +131,10 @@ static CHANGING: Mutex<()> = Mutex::new(());
+ static NUMBER: AtomicU64 = AtomicU64::new(0);
+ 
+ fn put(place: Place, panel: Panel) {
++    put_content(place, Content::Panel(panel));
++}
++
++fn put_content(place: Place, panel: Content) {
+     let slot = &SLOTS[place as usize];
+     let number = NUMBER.fetch_add(1, Ordering::Relaxed) + 1;
+     *slot.panel.lock().unwrap_or_else(|e| e.into_inner()) = Some((number, panel));
+@@ -144,6 +160,12 @@ pub fn show(panel: Panel) {
+     put(Place::Middle, panel);
+ }
+ 
++/// Mostra no meio, a partir do proximo present, a imagem que `painter` pinta
++/// para a saida (chamado de novo a cada show e a cada mudanca de saida).
++pub fn show_painted(painter: Painter) {
++    put_content(Place::Middle, Content::Painted(painter));
++}
++
+ /// Shows no panel in the middle from the next present on.
+ pub fn hide() {
+     take_away(Place::Middle);
+@@ -434,6 +456,7 @@ pub(crate) fn accent_rgb() -> [u8; 3] {
+     palette().accent
+ }
+ 
++#[allow(dead_code)] // StivenLVDK: o painel F9 nao usa mais (o FPS gerado fica grande)
+ pub(crate) fn ok_rgb() -> [u8; 3] {
+     palette().ok
+ }
+@@ -507,7 +530,8 @@ pub fn menu_slider_column(output: (u32, u32), cursor: [f32; 2], dragging: bool)
+         return None;
+     }
+     let guard = slot.panel.lock().unwrap_or_else(|e| e.into_inner());
+-    slider_column(&guard.as_ref()?.1, output, cursor, dragging)
++    let Content::Panel(panel) = &guard.as_ref()?.1 else { return None };
++    slider_column(panel, output, cursor, dragging)
+ }
+ 
+ fn slider_column(panel: &Panel, (width, height): (u32, u32), [x, y]: [f32; 2], dragging: bool) -> Option<f32> {
+@@ -535,6 +559,9 @@ pub(crate) struct Picture {
+     pub(crate) width: u32,
+     pub(crate) height: u32,
+     pub(crate) pixels: Vec<[u8; 3]>,
++    /// Os pixels de uma imagem pintada, com alfa: misturada sobre o quadro
++    /// onde o passe dela pode ser feito (`blend`).
++    pub(crate) rgba: Option<Vec<[u8; 4]>>,
+ }
+ 
+ /// Draws `panel` as `look` has it. An edge is its place before scaling
+@@ -698,6 +725,7 @@ fn raster(panel: &Panel, look: Look) -> Picture {
+         width,
+         height,
+         pixels,
++        rgba: None,
+     }
+ }
+ 
+@@ -787,7 +815,7 @@ pub(crate) unsafe fn encode(picture: &Picture, texel: Texel, to: *mut u8, pitch:
+ 
+ /// Snapshot the new panel under the same lock as its generation. Fitting,
+ /// rasterizing and uploading all happen after releasing the lock.
+-fn changed_panel(place: Place, drawn: u64) -> Option<(u64, Panel)> {
++fn changed_panel(place: Place, drawn: u64) -> Option<(u64, Content)> {
+     let panel = SLOTS[place as usize].panel.lock().unwrap_or_else(|e| e.into_inner());
+     let (number, panel) = panel.as_ref()?;
+     (*number != drawn).then(|| (*number, panel.clone()))
+@@ -796,6 +824,192 @@ fn changed_panel(place: Place, drawn: u64) -> Option<(u64, Panel)> {
+ pub(crate) use copy::record;
+ use copy::{Output as CornerOutput, Prepared, prepare_corner};
+ 
++/// StivenLVDK (porte do Larp v1.2.4, `larp-gpu/src/overlay.rs`, GPL): uma
++/// imagem pintada misturada sobre o back buffer pelo alfa de cada pixel: um
++/// triangulo cujo pixel shader le a imagem de um upload buffer. So desenha
++/// o menu por cima; nao mexe na imagem do jogo.
++mod blend {
++    use std::sync::{Mutex, OnceLock};
++
++    use windows::Win32::Foundation::RECT;
++    use windows::Win32::Graphics::Direct3D12::*;
++    use windows::Win32::Graphics::Dxgi::Common::*;
++    use windows::core::s;
++
++    use crate::host::{Host, transition};
++
++    const SOURCE: &str = r#"
++#define RS "RootConstants(num32BitConstants=8, b0), SRV(t0)"
++cbuffer Set : register(b0) { uint left; uint top; uint pitch; uint linear_light; uint wide; uint high; uint pq; float paper_white; };
++ByteAddressBuffer picture : register(t0);
++static const float PQ_M1 = 0.1593017578125, PQ_M2 = 78.84375;
++static const float PQ_C1 = 0.8359375, PQ_C2 = 18.8515625, PQ_C3 = 18.6875;
++static const float3x3 BT709_TO_BT2020 = {
++    0.6274039, 0.3292830, 0.0433131,
++    0.0690973, 0.9195404, 0.0113623,
++    0.0163914, 0.0880133, 0.8955953,
++};
++[RootSignature(RS)]
++float4 corner(uint i : SV_VertexID) : SV_Position {
++    return float4(float(i & 1) * 4.0 - 1.0, float(i >> 1) * 4.0 - 1.0, 0.0, 1.0);
++}
++[RootSignature(RS)]
++float4 shade(float4 at : SV_Position) : SV_Target {
++    uint2 p = uint2(clamp(int2(at.xy) - int2(left, top), int2(0, 0), int2(wide, high) - 1));
++    uint word = picture.Load(p.y * pitch + p.x * 4);
++    float4 c = float4(word & 255, (word >> 8) & 255, (word >> 16) & 255, word >> 24) / 255.0;
++    if (linear_light != 0) {
++        float3 lo = c.rgb / 12.92;
++        float3 hi = pow((c.rgb + 0.055) / 1.055, 2.4);
++        c.rgb = lerp(hi, lo, step(c.rgb, 0.04045));
++    }
++    if (pq != 0) {
++        c.rgb = mul(BT709_TO_BT2020, pow(c.rgb, 2.2)) * (paper_white / 10000.0);
++        float3 q = pow(saturate(c.rgb), PQ_M1);
++        c.rgb = pow((PQ_C1 + PQ_C2 * q) / (1 + PQ_C3 * q), PQ_M2);
++    }
++    return c;
++}
++"#;
++
++    struct Pass {
++        root: ID3D12RootSignature,
++        vs: Vec<u8>,
++        ps: Vec<u8>,
++        made: Mutex<Vec<(i32, Option<ID3D12PipelineState>)>>,
++    }
++    // SAFETY: D3D12 objects are free-threaded.
++    unsafe impl Send for Pass {}
++    // SAFETY: as above.
++    unsafe impl Sync for Pass {}
++
++    fn pass(host: &Host) -> Option<&'static Pass> {
++        static PASS: OnceLock<Option<Pass>> = OnceLock::new();
++        PASS.get_or_init(|| {
++            let made = || -> windows::core::Result<Pass> {
++                let vs = crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1"))?;
++                let ps = crate::host::compile(SOURCE, s!("shade"), s!("ps_5_1"))?;
++                // SAFETY: the root signature is inside the pixel shader.
++                let root: ID3D12RootSignature = unsafe { host.device.CreateRootSignature(0, &ps[..])? };
++                Ok(Pass { root, vs, ps, made: Mutex::default() })
++            };
++            made().inspect_err(|e| tracing::warn!(error = %e, "overlay: no blend pass, the menu is drawn solid")).ok()
++        })
++        .as_ref()
++    }
++
++    fn pipeline(host: &Host, pass: &Pass, format: DXGI_FORMAT) -> Option<ID3D12PipelineState> {
++        let mut made = pass.made.lock().unwrap_or_else(|e| e.into_inner());
++        if let Some((_, p)) = made.iter().find(|m| m.0 == format.0) {
++            return p.clone();
++        }
++        let code = |bytes: &[u8]| D3D12_SHADER_BYTECODE { pShaderBytecode: bytes.as_ptr().cast(), BytecodeLength: bytes.len() };
++        let mut blend = D3D12_BLEND_DESC::default();
++        blend.RenderTarget[0] = D3D12_RENDER_TARGET_BLEND_DESC {
++            BlendEnable: true.into(),
++            SrcBlend: D3D12_BLEND_SRC_ALPHA,
++            DestBlend: D3D12_BLEND_INV_SRC_ALPHA,
++            BlendOp: D3D12_BLEND_OP_ADD,
++            SrcBlendAlpha: D3D12_BLEND_ZERO,
++            DestBlendAlpha: D3D12_BLEND_ONE,
++            BlendOpAlpha: D3D12_BLEND_OP_ADD,
++            RenderTargetWriteMask: 0x7,
++            ..Default::default()
++        };
++        let mut formats = [DXGI_FORMAT(0); 8];
++        formats[0] = format;
++        // SAFETY: the description points at live data and never releases its pointer.
++        let p = unsafe {
++            let desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
++                pRootSignature: std::mem::transmute_copy(&pass.root),
++                VS: code(&pass.vs[..]),
++                PS: code(&pass.ps[..]),
++                BlendState: blend,
++                SampleMask: u32::MAX,
++                RasterizerState: D3D12_RASTERIZER_DESC {
++                    FillMode: D3D12_FILL_MODE_SOLID,
++                    CullMode: D3D12_CULL_MODE_NONE,
++                    DepthClipEnable: true.into(),
++                    ..Default::default()
++                },
++                PrimitiveTopologyType: D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
++                NumRenderTargets: 1,
++                RTVFormats: formats,
++                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
++                ..Default::default()
++            };
++            host.device.CreateGraphicsPipelineState::<ID3D12PipelineState>(&desc)
++        }
++        .inspect_err(|e| tracing::warn!(error = %e, format = format.0, "overlay: no blend pipeline for this format"))
++        .ok();
++        made.push((format.0, p.clone()));
++        p
++    }
++
++    fn takes(format: DXGI_FORMAT) -> bool {
++        [DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT]
++            .contains(&format)
++    }
++
++    /// Whether a picture can be blended over a back buffer of `format`.
++    pub(super) fn ready(host: &Host, format: DXGI_FORMAT) -> bool {
++        takes(format) && pass(host).is_some_and(|p| pipeline(host, p, format).is_some())
++    }
++
++    /// Records `picture` (RGBA rows `pitch` bytes apart, `size` pixels)
++    /// blended over `back` (a copy destination, left so) at `at`.
++    #[allow(clippy::too_many_arguments)]
++    pub(super) fn draw(
++        host: &Host,
++        list: &ID3D12GraphicsCommandList,
++        back: &ID3D12Resource,
++        format: DXGI_FORMAT,
++        (width, height): (u32, u32),
++        picture: &ID3D12Resource,
++        pitch: u32,
++        at: (u32, u32),
++        size: (u32, u32),
++    ) -> bool {
++        if !takes(format) || at.0 >= width || at.1 >= height {
++            return false;
++        }
++        let Some(pass) = pass(host) else { return false };
++        let Some(pipeline) = pipeline(host, pass, format) else { return false };
++        let rtv = host.rtv(0, Some(back), None);
++        let linear = u32::from(format == DXGI_FORMAT_R16G16B16A16_FLOAT);
++        let pq = u32::from(format == DXGI_FORMAT_R10G10B10A2_UNORM && crate::hdr::hdr_active());
++        let words = [at.0, at.1, pitch, linear, size.0.max(1), size.1.max(1), pq, crate::hdr::paper_white().to_bits()];
++        let rect = RECT {
++            left: at.0 as i32,
++            top: at.1 as i32,
++            right: (at.0 + size.0).min(width) as i32,
++            bottom: (at.1 + size.1).min(height) as i32,
++        };
++        // SAFETY: an open list; live resources; the pass lives as long as the process.
++        unsafe {
++            list.ResourceBarrier(&[transition(back, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET)]);
++            list.SetGraphicsRootSignature(&pass.root);
++            list.SetPipelineState(&pipeline);
++            list.SetGraphicsRoot32BitConstants(0, words.len() as u32, words.as_ptr().cast(), 0);
++            list.SetGraphicsRootShaderResourceView(1, picture.GetGPUVirtualAddress());
++            list.OMSetRenderTargets(1, Some(&rtv), false, None);
++            list.RSSetViewports(&[D3D12_VIEWPORT {
++                TopLeftX: 0.0,
++                TopLeftY: 0.0,
++                Width: width as f32,
++                Height: height as f32,
++                MinDepth: 0.0,
++                MaxDepth: 1.0,
++            }]);
++            list.RSSetScissorRects(&[rect]);
++            list.IASetPrimitiveTopology(windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY(4));
++            list.DrawInstanced(3, 1, 0, 0);
++            list.ResourceBarrier(&[transition(back, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST)]);
++        }
++        true
++    }
++}
++
+ /// The copy of the drawn panel into the back buffer (D3D12).
+ mod copy {
+     use std::sync::Mutex;
+@@ -813,6 +1027,8 @@ mod copy {
+         output: Output,
+         panel: Option<Prepared>,
+         number: u64,
++        /// The panel is a painted picture blended by its alpha (`blend`), not copied.
++        blend: bool,
+     }
+ 
+     /// Both drawing paths key their uploads by the same snapshot. A size
+@@ -977,7 +1193,7 @@ mod copy {
+         if drawn.as_ref().is_some_and(|d| d.output != output) {
+             *drawn = None;
+         }
+-        let d = drawn.get_or_insert_with(|| Drawn { output, panel: None, number: 0 });
++        let d = drawn.get_or_insert_with(|| Drawn { output, panel: None, number: 0, blend: false });
+         let look_of = |panel: &Panel| match place {
+             Place::Middle => {
+                 let s = scale(panel, width, height);
+@@ -989,12 +1205,54 @@ mod copy {
+             // An unrenderable replacement must not freeze the old panel.
+             // Keep retrying transient upload failures on the next present.
+             d.panel = None;
+-            let look = look_of(&panel)?;
+-            let picture = raster(&panel, look);
+-            let inset = if place == Place::Middle { 0 } else { look.px(CORNER_INSET) };
+-            d.panel = Some(prepare(host, &picture, format, texel, inset)?);
++            let (picture, inset) = match panel {
++                super::Content::Panel(panel) => {
++                    let look = look_of(&panel)?;
++                    (raster(&panel, look), if place == Place::Middle { 0 } else { look.px(CORNER_INSET) })
++                }
++                super::Content::Painted(paint) => {
++                    let (w, h, pixels) = paint(width, height)?;
++                    if w == 0 || h == 0 || pixels.len() != (w * h) as usize {
++                        return None;
++                    }
++                    let rgb = pixels.iter().map(|&[r, g, b, _]| [r, g, b]).collect();
++                    (Picture { width: w, height: h, pixels: rgb, rgba: Some(pixels) }, 0)
++                }
++            };
++            d.blend = false;
++            if let Some(rgba) = picture.rgba.as_ref().filter(|_| super::blend::ready(host, format)) {
++                // A painted picture: its RGBA rows as they are, blended over the frame.
++                let pitch = u64::from(picture.width) * 4;
++                let (buffer, data) = host.upload_buffer(crate::hostmem::Pool::Upload, pitch * u64::from(picture.height))?;
++                // SAFETY: the new mapped buffer holds every row of the picture.
++                unsafe { std::ptr::copy_nonoverlapping(rgba.as_ptr().cast::<u8>(), data, rgba.len() * 4) };
++                let footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
++                    Offset: 0,
++                    Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
++                        Format: DXGI_FORMAT_R8G8B8A8_UNORM,
++                        Width: picture.width,
++                        Height: picture.height,
++                        Depth: 1,
++                        RowPitch: pitch as u32,
++                    },
++                };
++                d.panel = Some(Prepared { buffer, footprint, inset: 0 });
++                d.blend = true;
++            } else {
++                d.panel = Some(prepare(host, &picture, format, texel, inset)?);
++            }
+             d.number = number;
+         }
++        if d.blend {
++            let Prepared { buffer, footprint, .. } = d.panel.as_ref()?;
++            let f = footprint.Footprint;
++            if f.Width > width || f.Height > height {
++                return None;
++            }
++            let at = ((width - f.Width) / 2, (height - f.Height) / 2);
++            return super::blend::draw(host, list, back, format, (width, height), buffer, f.RowPitch, at, (f.Width, f.Height))
++                .then(|| buffer.clone());
++        }
+         record_prepared(list, back, width, height, place, d.panel.as_ref()?)
+     }
+ 
+diff --git a/crates/larp-gpu/src/overlay/font.rs b/crates/larp-gpu/src/overlay/font.rs
+index 3e741f3..cbaaf69 100644
+--- a/crates/larp-gpu/src/overlay/font.rs
++++ b/crates/larp-gpu/src/overlay/font.rs
+@@ -111,6 +111,9 @@ pub(crate) const HEIGHT: usize = 9;
+ /// what the font does not have.
+ fn rows(c: char) -> [u8; HEIGHT] {
+     let code = c as u32;
++    if let Some(out) = accented(c) {
++        return out;
++    }
+     if !(0x20..0x7F).contains(&code) {
+         return [0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1F, 0, 0];
+     }
+@@ -127,6 +130,49 @@ fn rows(c: char) -> [u8; HEIGHT] {
+     out
+ }
+ 
++/// StivenLarp: the letters of Portuguese, the plain letter with its mark.
++/// Lower case: the mark in the two rows above the letter. Upper case has no
++/// room above it: the plain capital (with its cedilla for `Ç`).
++fn accented(c: char) -> Option<[u8; HEIGHT]> {
++    const ACUTE: [u8; 2] = [0b00010, 0b00100];
++    const GRAVE: [u8; 2] = [0b01000, 0b00100];
++    const CIRCUMFLEX: [u8; 2] = [0b00100, 0b01010];
++    const TILDE: [u8; 2] = [0b01101, 0b10110];
++    const CEDILLA: [u8; 2] = [0b00100, 0b01100];
++    let (base, mark, cedilla) = match c {
++        'á' => ('a', Some(ACUTE), false),
++        'à' => ('a', Some(GRAVE), false),
++        'â' => ('a', Some(CIRCUMFLEX), false),
++        'ã' => ('a', Some(TILDE), false),
++        'é' => ('e', Some(ACUTE), false),
++        'ê' => ('e', Some(CIRCUMFLEX), false),
++        'í' => ('i', Some(ACUTE), false),
++        'ó' => ('o', Some(ACUTE), false),
++        'ô' => ('o', Some(CIRCUMFLEX), false),
++        'õ' => ('o', Some(TILDE), false),
++        'ú' => ('u', Some(ACUTE), false),
++        'ü' => ('u', Some([0, 0b01010]), false),
++        'ç' => ('c', None, true),
++        'Á' | 'À' | 'Â' | 'Ã' => ('A', None, false),
++        'É' | 'Ê' => ('E', None, false),
++        'Í' => ('I', None, false),
++        'Ó' | 'Ô' | 'Õ' => ('O', None, false),
++        'Ú' => ('U', None, false),
++        'Ç' => ('C', None, true),
++        _ => return None,
++    };
++    let mut out = rows(base);
++    if let Some([a, b]) = mark {
++        out[0] = a;
++        out[1] = b;
++    }
++    if cedilla {
++        out[HEIGHT - 2] = CEDILLA[0];
++        out[HEIGHT - 1] = CEDILLA[1];
++    }
++    Some(out)
++}
++
+ /// The glyph of `c` smoothed to twice its size: `2 * HEIGHT` rows of
+ /// `2 * WIDTH` pixels, true where set.
+ pub(crate) fn glyph(c: char) -> [[bool; 2 * WIDTH]; 2 * HEIGHT] {
+diff --git a/crates/larp-gpu/src/overlay/perf.rs b/crates/larp-gpu/src/overlay/perf.rs
+index a455932..55fe4bf 100644
+--- a/crates/larp-gpu/src/overlay/perf.rs
++++ b/crates/larp-gpu/src/overlay/perf.rs
+@@ -618,11 +618,11 @@ mod sampler {
+             Some(target) => {
+                 // Keep both figures within four columns, even on cards over 99 GB.
+                 let precision = usize::from(used.max(target) < 99.95);
+-                format!("used {used:.precision$}  target {target:.precision$} GB")
++                format!("usada {used:.precision$}  alvo {target:.precision$} GB")
+             }
+-            None => format!("used {used:.1} GB"),
++            None => format!("usada {used:.1} GB"),
+         };
+-        [line("VRAM", usage, tone), line("DXGI budget", format!("{:.1} GB", gb(budget)), Tone::Value)]
++        [line("VRAM", usage, tone), line("limite da VRAM", format!("{:.1} GB", gb(budget)), Tone::Value)]
+     }
+ 
+     /// A size as the pools' rows give it: GB with a decimal from 1 GB on,
+@@ -670,7 +670,7 @@ mod sampler {
+         let mut parts: Vec<(&str, u64, [u8; 3])> =
+             a.largest(Place::Card).into_iter().map(|(p, bytes)| (p.name(), bytes, colour(p))).collect();
+         if a.free[Place::Card as usize] > 0 {
+-            parts.push(("heaps' free space", a.free[Place::Card as usize], free));
++            parts.push(("livre nos heaps", a.free[Place::Card as usize], free));
+         }
+         parts.sort_by_key(|&(_, bytes, _)| std::cmp::Reverse(bytes));
+         let named = a.total(Place::Card);
+@@ -685,12 +685,12 @@ mod sampler {
+         rows.push(meter(stacked, Some(share(budget)), 4));
+         if unnamed > 0 {
+             let at = parts.iter().position(|p| p.1 < unnamed).unwrap_or(parts.len());
+-            parts.insert(at, ("named by no pool", unnamed, unnamed_c));
++            parts.insert(at, ("sem pool", unnamed, unnamed_c));
+         }
+         let small: u64 = parts.iter().filter(|p| p.1 < ROW_LEAST).map(|p| p.1).sum();
+         parts.retain(|p| p.1 >= ROW_LEAST);
+         if small > 0 {
+-            parts.push(("the smaller ones", small, other));
++            parts.push(("os menores", small, other));
+         }
+         for (name, bytes, c) in parts {
+             // The remainder's name in the panel's dim tone: its colour is
+@@ -730,13 +730,19 @@ mod sampler {
+             let longest = self.times.iter().copied().fold(0.0f32, f32::max);
+             let mut head = Vec::new();
+             if n > 0 {
++                // StivenLVDK: com a geracao de quadros ligada, o FPS mostrado (com os
++                // quadros gerados) fica grande, em destaque, e o FPS base do jogo ao lado,
++                // entre parenteses; sem geracao, so o FPS do jogo, grande, como no VODKA.
+                 let rate = format!("{:.0}", n as f32 * 1000.0 / sum);
+-                let mut after = rate.chars().count() as u16 * 2 + 1;
+-                head.push(span(0, rate, Tone::Heading));
+-                if let Some(shown) = shown {
+-                    let shown = format!("({shown:.0})");
+-                    let width = shown.chars().count() as u16;
+-                    head.push(span(after, shown, Tone::Rgb(super::super::ok_rgb())));
++                let (big, beside) = match shown {
++                    Some(shown) => (format!("{shown:.0}"), Some(format!("({rate})"))),
++                    None => (rate, None),
++                };
++                let mut after = big.chars().count() as u16 * 2 + 1;
++                head.push(span(0, big, Tone::Heading));
++                if let Some(beside) = beside {
++                    let width = beside.chars().count() as u16;
++                    head.push(span(after, beside, Tone::Rgb([0xFF, 0xC4, 0xDE]))); // ETAPA 68: FPS base em rosa clarinho
+                     after += width + 1;
+                 }
+                 head.push(span(after, "fps", Tone::Dim));
+@@ -746,14 +752,17 @@ mod sampler {
+                 head.push(span(3, "fps", Tone::Dim));
+             }
+             let mut rows = vec![Row { band: Band::Head, spans: head }];
+-            if let Some([rw, rh, ow, oh]) = crate::dlss::dispatch_sizes() {
++            // StivenLVDK: so no painel completo; o simples fica como era.
++            if Size::of(self.toggles) != Size::Simple
++                && let Some([rw, rh, ow, oh]) = crate::dlss::dispatch_sizes()
++            {
+                 rows.push(line("Render", format!("{rw}x{rh} > {ow}x{oh}"), Tone::Value));
+             }
+             if Size::of(self.toggles) == Size::Simple {
+                 if let Some([one, _, _]) = super::frame_lows(self.minute.iter().copied()) {
+-                    rows.push(line("1% low", rate_and_time(one), Tone::Value));
++                    rows.push(line("1% mín", rate_and_time(one), Tone::Value));
+                 } else {
+-                    rows.push(line("1% low", "-", Tone::Dim));
++                    rows.push(line("1% mín", "-", Tone::Dim));
+                 }
+                 return Panel { columns: COLUMNS, rows };
+             }
+@@ -780,18 +789,18 @@ mod sampler {
+             // slowest thousandth of them, each as the mean of those
+             // frames' times (at least one frame), and the longest.
+             if let Some([one, tenth, longest]) = super::frame_lows(self.minute.iter().copied()) {
+-                rows.push(line("1% low", rate_and_time(one), Tone::Value));
+-                rows.push(line("0.1% low", rate_and_time(tenth), Tone::Value));
+-                rows.push(line("longest", rate_and_time(longest), Tone::Dim));
++                rows.push(line("1% mín", rate_and_time(one), Tone::Value));
++                rows.push(line("0,1% mín", rate_and_time(tenth), Tone::Value));
++                rows.push(line("pior", rate_and_time(longest), Tone::Dim));
+             } else {
+-                for label in ["1% low", "0.1% low", "longest"] {
++                for label in ["1% mín", "0,1% mín", "pior"] {
+                     rows.push(line(label, "-", Tone::Dim));
+                 }
+             }
+             // The card's last second, from the frame line.
+             let [busy, copied] = [&BUSY, &COPIED].map(|v| f32::from_bits(v.load(Ordering::Relaxed)));
+             if !busy.is_nan() {
+-                rows.push(line("GPU", format!("{busy:.0}%  {copied:.0} MB/frame"), Tone::Value));
++                rows.push(line("GPU", format!("{busy:.0}%  {copied:.0} MB/quadro"), Tone::Value));
+             }
+             // The processors: this process's share of all of them, and the
+             // whole PC's (near 100% the PC is the limit, not the card).
+@@ -800,9 +809,9 @@ mod sampler {
+                 rows.push(line("CPU", format!("{own:.0}%  PC {pc:.0}%"), tone));
+                 if let Some(busiest) = busiest {
+                     let tone = if busiest >= 90.0 { Tone::Fixed } else { Tone::Value };
+-                    rows.push(line("busiest thread", format!("{busiest:.0}%"), tone));
++                    rows.push(line("thread mais ocupada", format!("{busiest:.0}%"), tone));
+                 } else {
+-                    rows.push(line("busiest thread", "-", Tone::Dim));
++                    rows.push(line("thread mais ocupada", "-", Tone::Dim));
+                 }
+             }
+             // Memory: the process's private memory in the PC's physical
+@@ -818,7 +827,7 @@ mod sampler {
+                 memory(&mut rows, g[0][0], g[0][1]);
+                 if g[1][1] >= 1 << 29 {
+                     let tone = if g[1][1] > g[1][0] { Tone::Fixed } else { Tone::Value };
+-                    rows.push(line("shared", format!("{:.1} / {:.1} GB", gb(g[1][1]), gb(g[1][0])), tone));
++                    rows.push(line("compartilhada", format!("{:.1} / {:.1} GB", gb(g[1][1]), gb(g[1][0])), tone));
+                 }
+             }
+             // Reflex 2 Frame Warp metrics (only shown in the expanded panel when enabled).
+@@ -833,7 +842,7 @@ mod sampler {
+             let [made, loaded, making, waiting] = crate::pipeline::host_counts();
+             rows.push(line("pipelines", format!("{}", made + loaded), Tone::Value));
+             if waiting > 0 {
+-                rows.push(line("compiling", format!("{making} now, {} queued", waiting.saturating_sub(making)), Tone::Fixed));
++                rows.push(line("compilando", format!("{making} agora, {} fila", waiting.saturating_sub(making)), Tone::Fixed));
+             }
+             Panel { columns: COLUMNS, rows }
+         }
+@@ -869,12 +878,12 @@ mod sampler {
+         #[test]
+         fn vram_rows_distinguish_target_from_dxgi_budget() {
+             let rows = vram_rows(10 << 30, Some(8 << 30), 9 << 30);
+-            assert_eq!(rows[0], line("VRAM", "used 10.0  target 8.0 GB", Tone::Fixed));
+-            assert_eq!(rows[1], line("DXGI budget", "9.0 GB", Tone::Value));
++            assert_eq!(rows[0], line("VRAM", "usada 10.0  alvo 8.0 GB", Tone::Fixed));
++            assert_eq!(rows[1], line("limite da VRAM", "9.0 GB", Tone::Value));
+             let rows = vram_rows(9 << 30, Some(8 << 30), 9 << 30);
+             assert_eq!(rows[0].spans[1].tone, Tone::Value);
+             let rows = vram_rows(8 << 30, None, 9 << 30);
+-            assert_eq!(rows[0], line("VRAM", "used 8.0 GB", Tone::Value));
++            assert_eq!(rows[0], line("VRAM", "usada 8.0 GB", Tone::Value));
+         }
+ 
+         #[test]
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index 2faebd3..41743cb 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -2071,7 +2071,7 @@ fn progress_panel(made: u64, of: u64, pressure: Option<Pressure>) -> crate::over
+             Row {
+                 band: Band::Plain,
+                 spans: vec![
+-                    Span { column: 0, text: "Compiling pipelines".into(), tone: Tone::Text },
++                    Span { column: 0, text: "Compilando pipelines".into(), tone: Tone::Text },
+                     Span { column: COLUMNS - count.len() as u16, text: count, tone: Tone::Value },
+                 ],
+             },
+@@ -2083,15 +2083,14 @@ fn progress_panel(made: u64, of: u64, pressure: Option<Pressure>) -> crate::over
+     };
+     if let Some(Pressure { resource, slots }) = pressure {
+         let resource = match resource {
+-            super::MemoryLimit::Commit => "Windows commit",
+-            super::MemoryLimit::Ram => "available RAM",
++            super::MemoryLimit::Commit => "Pouca memória virtual",
++            super::MemoryLimit::Ram => "Pouca RAM livre",
+         };
+-        let workers = if slots == 1 { "worker" } else { "workers" };
+         panel.rows.push(Row {
+             band: Band::Plain,
+             spans: vec![Span {
+                 column: 0,
+-                text: format!("Low {resource} - up to {slots} {workers}"),
++                text: format!("{resource}: até {slots} por vez"),
+                 tone: Tone::Value,
+             }],
+         });
+@@ -3988,15 +3987,15 @@ mod tests {
+         let p = Arc::new(Pending::new(Vec::new(), None));
+         assert_eq!(queue.push(&p, QUEUED), Some(true));
+         for (commit, phys, message) in [
+-            (1917, 6527, "Low Windows commit - up to 2 workers"),
+-            (6527, 1917, "Low available RAM - up to 2 workers"),
+-            (6527, 900, "Low available RAM - up to 1 worker"),
+-            (6527, 2500, "Low available RAM - up to 2 workers"),
++            (1917, 6527, "Pouca memória virtual: até 2 por vez"),
++            (6527, 1917, "Pouca RAM livre: até 2 por vez"),
++            (6527, 900, "Pouca RAM livre: até 1 por vez"),
++            (6527, 2500, "Pouca RAM livre: até 2 por vez"),
+         ] {
+             assert!(queue.pause_for_memory(2, || Some((commit << 20, phys << 20))));
+             let panel = progress_panel(17, 42, queue.pressure(8));
+             assert_eq!(panel.rows[2].spans[0].text, message);
+-            assert!(message.len() <= usize::from(panel.columns));
++            assert!(message.chars().count() <= usize::from(panel.columns));
+             assert_eq!(queue.pressure(1), None);
+         }
+         assert_eq!(queue.pressure(2), None);
+diff --git a/crates/larp-gpu/src/rt.rs b/crates/larp-gpu/src/rt.rs
+index e7aa054..f7febb9 100644
+--- a/crates/larp-gpu/src/rt.rs
++++ b/crates/larp-gpu/src/rt.rs
+@@ -197,7 +197,12 @@ unsafe impl Sync for Ready {}
+ 
+ static READY: OnceLock<Option<Ready>> = OnceLock::new();
+ 
+-/// `LARP_RT=off` keeps the DXR bindings valid with an empty TLAS.
++/// `LARP_RT=miss`: no program traces ([`larp_shader::emit::rt_miss`]).
++pub(crate) fn miss() -> bool {
++    larp_shader::emit::rt_miss()
++}
++
++/// `LARP_RT=off` keeps the DXR bindings valid with an empty TLAS; `miss` builds nothing either.
+ fn off() -> bool {
+     static OFF: OnceLock<bool> = OnceLock::new();
+     *OFF.get_or_init(|| {
+@@ -207,6 +212,10 @@ fn off() -> bool {
+                 tracing::info!("host ray tracing: LARP_RT=off, rays trace against an empty TLAS");
+                 true
+             }
++            "miss" => {
++                tracing::info!("host ray tracing: LARP_RT=miss, no program traces: every ray misses (cards below tier 1.1)");
++                true
++            }
+             "" | "hardware" => false,
+             value => {
+                 tracing::warn!(value, "host ray tracing: invalid LARP_RT, using hardware");
+diff --git a/crates/larp-gpu/src/shader_replace.rs b/crates/larp-gpu/src/shader_replace.rs
+index 407e521..75bfd71 100644
+--- a/crates/larp-gpu/src/shader_replace.rs
++++ b/crates/larp-gpu/src/shader_replace.rs
+@@ -796,7 +796,9 @@ fn with_views(host: &HostShader, views: &[View]) -> Result<HostShader, String> {
+ /// declares added to the interface. The file's path when it did.
+ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static Path> {
+     let file = file(hash, stage)?;
+-    let with = match with_views(host, &file.views) {
++    // (`LARP_RT=miss`: the folder's programs trace nothing, so they bind no structure)
++    let miss = crate::rt::miss();
++    let with = match with_views(host, if miss { &[] } else { &file.views }) {
+         Ok(with) => with,
+         Err(why) => {
+             REFUSED.fetch_add(1, Relaxed);
+@@ -845,7 +847,7 @@ pub fn apply(hash: &str, stage: &str, host: &mut HostShader) -> Option<&'static
+     // (nor are the translation's meetings its)
+     host.lds_meetings = [0; 2];
+     REPLACED.fetch_add(1, Relaxed);
+-    if file.heap {
++    if file.heap && !miss {
+         let hash = ReplacementHash::parse(hash).expect("file validated the replacement hash");
+         let mut heap = HEAP.lock().unwrap_or_else(|e| e.into_inner());
+         if !heap.contains(&hash) {
+diff --git a/crates/larp-gpu/src/streamline.rs b/crates/larp-gpu/src/streamline.rs
+index cb5fa56..a9b9054 100644
+--- a/crates/larp-gpu/src/streamline.rs
++++ b/crates/larp-gpu/src/streamline.rs
+@@ -1077,7 +1077,7 @@ pub(crate) fn dlssg_rearm(count: u32) -> Option<u32> {
+     // next present retries instead of reporting a cache hit.
+     GIVEN.store(0, Relaxed);
+     dlssg(false, 1)?;
+-    let requested = count.clamp(1, 3);
++    let requested = count.clamp(1, 5); // StivenLVDK: ate 6x (5 gerados); o VODKA usa 3 (4x)
+     let cap = STEPPED_DOWN_MAX.load(Relaxed);
+     Some(if cap > 0 { requested.min(cap) } else { requested })
+ }
+diff --git a/crates/larp-hle/src/modules/gameinput.rs b/crates/larp-hle/src/modules/gameinput.rs
+index 4c4d8b0..c4fba5c 100644
+--- a/crates/larp-hle/src/modules/gameinput.rs
++++ b/crates/larp-hle/src/modules/gameinput.rs
+@@ -228,9 +228,21 @@ pub(crate) fn note_input(input: LastInput) {
+     LAST_INPUT.store(input.code(), Ordering::Relaxed);
+ }
+ 
++/// StivenLVDK: o controle ligado agora: 0 nenhum, 1 Xbox/XInput, 2 PlayStation.
++static PAD_CONNECTED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
++
+ /// The kind of device the player used last; `None` until any input is seen.
++/// StivenLVDK: com um controle ligado, o controle tem prioridade (botoes do
++/// controle nos avisos do jogo e no F10, mesmo se o mouse ou o teclado mexer);
++/// sem controle, vale o ultimo aparelho usado, como antes.
+ pub fn last_input() -> Option<LastInput> {
+-    LastInput::from_code(LAST_INPUT.load(Ordering::Relaxed))
++    let last = LastInput::from_code(LAST_INPUT.load(Ordering::Relaxed));
++    match PAD_CONNECTED.load(Ordering::Relaxed) {
++        2 => Some(LastInput::PlayStationPad),
++        1 if last == Some(LastInput::PlayStationPad) => last,
++        1 => Some(LastInput::Pad),
++        _ => last,
++    }
+ }
+ 
+ /// A pad of the host's (not the script, not the keyboard) has pressed
+@@ -421,8 +433,9 @@ fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
+ /// Menu inputs held on the host's pads (joined) and keyboard.
+ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32) -> u32 {
+     use crate::settings as menu;
+-    // Virtual keys: F10, F7, the arrows, Enter, Escape, Tab, Page Up, Page Down.
+-    const KEYS: [(u8, u32); 11] = [
++    // Virtual keys: F10, F7, the arrows, Enter, Escape, Tab, Page Up, Page Down;
++    // StivenLVDK (menu novo do Larp): Q / E abas, Espaco padrao, F aba ao padrao, M estilo.
++    const KEYS: [(u8, u32); 16] = [
+         (0x79, menu::TOGGLE),
+         (0x76, menu::FIRST_PERSON),
+         (0x26, menu::UP),
+@@ -434,8 +447,13 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32) -> u32 {
+         (0x09, menu::NEXT_PAGE),
+         (0x21, menu::PREV_PAGE),
+         (0x22, menu::NEXT_PAGE),
++        (0x51, menu::PREV_PAGE),
++        (0x45, menu::NEXT_PAGE),
++        (0x20, menu::RESET),
++        (0x46, menu::RESET_ALL),
++        (0x4D, menu::STYLE),
+     ];
+-    const BUTTONS: [(u32, u32); 7] = [
++    const BUTTONS: [(u32, u32); 9] = [
+         (UP, menu::UP),
+         (DOWN, menu::DOWN),
+         (LEFT, menu::LEFT),
+@@ -443,6 +461,8 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32) -> u32 {
+         (A, menu::CONFIRM),
+         (LEFT_SHOULDER, menu::PREV_PAGE),
+         (RIGHT_SHOULDER, menu::NEXT_PAGE),
++        (X, menu::RESET),
++        (Y, menu::RESET_ALL),
+     ];
+     let mut held = KEYS
+         .iter()
+@@ -1694,6 +1714,14 @@ impl Hub {
+         pads[0] = scripted;
+         let hid = reports.first().copied();
+         let hid_ps_pad = hid.map(|(_, pad)| pad);
++        // StivenLVDK: qual controle esta ligado (para dar prioridade a ele, `last_input`).
++        // O lugar 0 e o do controle fisico, nao o do script.
++        let wired = |ps: bool| {
++            (ps_slots[0] == ps && physical_zero.is_some())
++                || pads.iter().zip(&ps_slots).skip(1).any(|(p, &is_ps)| is_ps == ps && p.is_some())
++        };
++        let connected = if hid_ps_pad.is_some() || wired(true) { 2 } else { u8::from(wired(false)) };
++        PAD_CONNECTED.store(connected, Ordering::Relaxed);
+         let activity = select_host_pads(mode, &mut pads, activity, hid_ps_pad);
+         if let Some(input) = activity {
+             note_input(input);
+@@ -2614,6 +2642,12 @@ mod host {
+         // Left/right modifier keys only, as devices report them; no mouse buttons (below 0x08).
+         let held = (0x08..=0xFE_u8)
+             .filter(|vk| !(0x10..=0x12).contains(vk))
++            // StivenLVDK: sem as teclas virtuais que o Windows cria para o controle
++            // (VK_GAMEPAD_*, 0xC3..0xDA): o controle e lido pelo XInput. Um analogico com
++            // um pouco de drift deixava uma delas "presa" (0xD6, analogico esquerdo para a
++            // esquerda): o F10 fechado nunca devolvia o controle ao jogo (esperava soltar
++            // tudo) e os botoes na tela trocavam para o teclado sozinhos.
++            .filter(|vk| !(0xC3..=0xDA).contains(vk))
+             // SAFETY: plain queries.
+             .filter(|&vk| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0);
+         key_states(held)
+diff --git a/crates/larp-hle/src/modules/gameinput/mnk.rs b/crates/larp-hle/src/modules/gameinput/mnk.rs
+index 6818b21..005f92b 100644
+--- a/crates/larp-hle/src/modules/gameinput/mnk.rs
++++ b/crates/larp-hle/src/modules/gameinput/mnk.rs
+@@ -1770,7 +1770,17 @@ pub(crate) fn hides_cursor() -> bool {
+     enabled()
+         && !MENU_OPEN.load(Relaxed)
+         && !USER_UNLOCKED.load(Relaxed)
+-        && (crate::mouselook::captured() || mouse().centered)
++        && (crate::mouselook::captured() || mouse().centered || pad_in_use())
++}
++
++/// StivenLVDK: o cursor ja foi escondido por estar com o controle (ver `sample`).
++static CURSOR_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++/// StivenLVDK: o controle esta em uso (ligado: ele tem prioridade, `last_input`).
++/// Entao o cursor do Windows fica escondido no jogo; volta no F10, nos menus e no
++/// mapa do jogo (la o cursor e deles) e com o F6.
++fn pad_in_use() -> bool {
++    matches!(super::last_input(), Some(super::LastInput::Pad | super::LastInput::PlayStationPad))
+ }
+ 
+ #[derive(Clone, Copy, Default, PartialEq, Eq)]
+@@ -2296,6 +2306,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+     let mut pid = 0;
+     unsafe { wm::GetWindowThreadProcessId(hwnd, &mut pid) };
+     if MENU_OPEN.load(Relaxed) || hwnd.is_null() || pid != std::process::id() {
++        CURSOR_HIDDEN.store(false, Relaxed);
+         crate::mouselook::set_captured(hwnd, false);
+         crate::mouselook::set_right_stick_override(false);
+         crate::mouselook::set_stick_routed(false);
+@@ -2309,6 +2320,21 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+         return Some(Sample { pad: PadState::default(), retain_taps: false });
+     }
+     m.sync_window(hwnd as usize, &LATCHED, taps);
++    // StivenLVDK: o cursor so some num WM_SETCURSOR, que so vem quando o mouse mexe.
++    // Quando o cursor passa a ficar escondido (controle em uso, F10 fechado), poe o
++    // cursor no mesmo lugar para o Windows mandar um e ele sumir na hora.
++    {
++        let hide = enabled() && !USER_UNLOCKED.load(Relaxed) && pad_in_use();
++        if hide != CURSOR_HIDDEN.swap(hide, Relaxed) && hide {
++            let mut at = POINT { x: 0, y: 0 };
++            // SAFETY: plain Win32 calls; the cursor is put back where it is.
++            unsafe {
++                if wm::GetCursorPos(&mut at) != 0 {
++                    wm::SetCursorPos(at.x, at.y);
++                }
++            }
++        }
++    }
+     // The mouse buttons held now, a bit per virtual key.
+     // SAFETY: plain Win32 queries.
+     let physical = [1u8, 2, 4, 5, 6]
+@@ -2760,8 +2786,16 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam:
+     if ui != UiMode::None {
+         match message {
+             wm::WM_SETCURSOR if (lparam & 0xFFFF) as u32 == wm::HTCLIENT => {
++                // StivenLVDK: com o controle em uso, o cursor fica escondido tambem no mapa
++                // e nos menus do jogo; sem controle, a seta para o mouse, como no VODKA.
+                 // SAFETY: plain Win32 calls on the window's thread; a system cursor.
+-                unsafe { wm::SetCursor(wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW)) };
++                unsafe {
++                    if pad_in_use() && !USER_UNLOCKED.load(Relaxed) {
++                        wm::SetCursor(std::ptr::null_mut());
++                    } else {
++                        wm::SetCursor(wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW));
++                    }
++                }
+                 return Some(1);
+             }
+             wm::WM_KILLFOCUS => LATCHED.lose_focus(),
+diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
+index 0f8e4d0..55728fc 100644
+--- a/crates/larp-hle/src/settings.rs
++++ b/crates/larp-hle/src/settings.rs
+@@ -23,7 +23,9 @@
+ //! the menu (`larp_game::settings::Setting::at_launch`).
+ 
+ mod file;
++mod look;
+ mod menu;
++mod pt;
+ 
+ use std::path::{Path, PathBuf};
+ use std::sync::Mutex;
+@@ -34,10 +36,28 @@ use larp_game::settings::{BLOCK_SIZE, Kind, SETTINGS, ScreenEffect, Setting, Tar
+ 
+ pub(crate) use menu::{BACK_PADS, BackPads, PAD_BACK, SCRIPT_BACK, input_with_pad_ids};
+ pub use menu::{
+-    BACK, CONFIRM, DOWN, FIRST_PERSON, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, UP, input,
++    BACK, CONFIRM, DOWN, FIRST_PERSON, LEFT, NEXT_PAGE, PREV_PAGE, RESET, RESET_ALL, RIGHT, STYLE, TOGGLE, UP, input,
+     input_with_keys,
+ };
+ 
++/// StivenLVDK: the menu's own file beside the settings file (as the Larp's):
++/// `style = new` or `classic`.
++fn menu_path(settings: &Path) -> PathBuf {
++    settings.with_file_name("menu_style.ini")
++}
++
++/// The menu's own file as key and value (`key = value` lines; `;` and `#`
++/// begin a comment); empty if there is none.
++fn menu_values(settings: &Path) -> std::collections::BTreeMap<String, String> {
++    let text = std::fs::read(menu_path(settings)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
++    text.lines()
++        .map(|l| l.trim_start_matches('\u{feff}').trim())
++        .filter(|l| !l.is_empty() && !l.starts_with(';') && !l.starts_with('#'))
++        .filter_map(|l| l.split_once('='))
++        .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned()))
++        .collect()
++}
++
+ /// An option's value: one of its choices, or `None`, the title's own (the
+ /// layer's, for one of the layer's options).
+ type Pick = Option<usize>;
+@@ -235,6 +255,8 @@ fn env(s: &Setting) -> Option<(String, f64)> {
+             "1" | "2" => Some(1.0),
+             "3" => Some(2.0),
+             "4" => Some(3.0),
++            "5" => Some(4.0),
++            "6" => Some(5.0),
+             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
+         },
+         // One of the title's sizes, by its text (`2560x1440`).
+@@ -552,9 +574,10 @@ fn install(path: PathBuf, file: file::File, opts: Vec<Opt>) {
+         }
+     );
+     for o in opts.iter().filter(|o| matches!(o.def.target, Target::OutputSize { .. })) {
+-        let given = match &o.env {
+-            Some((_, v)) => format!("{} from {}", o.number(*v), o.def.env.unwrap_or_default()),
+-            None => "the title's own, its saved setting".to_owned(),
++        let given = match (&o.env, o.written()) {
++            (Some((_, v)), _) => format!("{} from {}", o.number(*v), o.def.env.unwrap_or_default()),
++            (None, Some(v)) => format!("{} from settings.ini", o.number(v)),
++            (None, None) => "the title's own, its saved setting".to_owned(),
+         };
+         println!("resolution     the title's output size this run: {given}");
+     }
+@@ -569,13 +592,13 @@ fn install(path: PathBuf, file: file::File, opts: Vec<Opt>) {
+     });
+ }
+ 
+-/// The output size this run asks for (the environment's); `None` where the
++/// The output size this run asks for (the environment's, else the file's); `None` where the
+ /// title keeps its own saved one. Known from [`load`] on.
+ pub fn output_size() -> Option<(u32, u32)> {
+     let guard = state();
+     let s = guard.as_ref()?;
+     let o = s.opts.iter().find(|o| matches!(o.def.target, Target::OutputSize { .. }))?;
+-    o.env.as_ref().map(|(_, v)| size_of(*v))
++    o.written().map(size_of)
+ }
+ 
+ /// Whether this run keeps one of the title's screen effects (the variable's value, else the
+diff --git a/crates/larp-hle/src/settings/file.rs b/crates/larp-hle/src/settings/file.rs
+index 9ef1233..77c58b5 100644
+--- a/crates/larp-hle/src/settings/file.rs
++++ b/crates/larp-hle/src/settings/file.rs
+@@ -142,9 +142,9 @@ pub(super) fn values(setting: &Setting) -> String {
+ /// When a change takes effect, as the file's comments and the menu say it.
+ pub(super) fn when(when: When) -> String {
+     match when {
+-        When::Now => "Takes effect at once.".into(),
+-        When::Reset => "Takes effect at once: the title makes its renderer's resources again.".into(),
+-        When::Start(why) => format!("Takes effect at the next start ({why})."),
++        When::Now => "Vale na hora.".into(),
++        When::Reset => "Vale na hora: o jogo recria os recursos do renderizador.".into(),
++        When::Start(why) => format!("Vale no próximo início ({why})."),
+     }
+ }
+ 
+diff --git a/crates/larp-hle/src/settings/look.rs b/crates/larp-hle/src/settings/look.rs
+new file mode 100644
+index 0000000..4281fcf
+--- /dev/null
++++ b/crates/larp-hle/src/settings/look.rs
+@@ -0,0 +1,1521 @@
++//! StivenLVDK: o visual novo do menu F10, portado do Larp v1.2.4
++//! (`crates/larp-hle/src/settings/look.rs`, GPL-3.0-or-later, LarpCity).
++//! A imagem toda num degrade ameixa, as abas no topo, as linhas da aba a
++//! esquerda e o que a linha escolhida faz a direita. As opcoes, os valores e
++//! o que muda-las faz sao os do menu do VODKA (`super::menu`); este arquivo
++//! diz em que aba e secao fica cada opcao e como tudo aparece.
++//!
++//! Pintado no processador com GDI (Bahnschrift e Verdana) numa imagem do
++//! tamanho da saida, so quando algo muda, e misturado sobre o jogo pelo alfa
++//! de cada pixel (`larp_gpu::overlay::show_painted`). So o menu: nada aqui
++//! mexe na imagem do jogo. M (ou a linha "Estilo do menu") troca para o
++//! painel classico do VODKA, que tem tambem a pagina de Controles.
++//!
++//! Tirado do original: console, heap da NVIDIA, exportar/importar,
++//! reiniciar, tamanho do texto, transparencia e as opcoes de inicio do Larp,
++//! que o VODKA nao tem.
++
++use std::collections::HashMap;
++use std::ffi::c_void;
++use std::sync::Arc;
++
++use larp_game::settings::{Page, When};
++
++use super::State;
++use super::menu::{self, BACK, CONFIRM, DOWN, LEFT, NEXT_PAGE, PREV_PAGE, RESET, RESET_ALL, RIGHT, UP};
++use super::pt;
++
++/// Where the cursor is in the new look.
++#[derive(Default)]
++pub(super) struct Place {
++    tab: usize,
++    /// Per tab: the row picked (an index into the tab's rows).
++    row: Vec<usize>,
++    /// Asking whether to reset the tab's options to their defaults.
++    ask_reset: bool,
++    /// Choosing a value of the row from its list (Enter opened it): the
++    /// value the cursor is on.
++    pub(super) choosing: Option<usize>,
++    /// The last input came from a pad: its buttons are shown at the foot.
++    pub(super) pad: bool,
++}
++
++/// A row of a tab: an option (an index into the state's) or the menu's style.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub(super) enum Item {
++    Opt(usize),
++    Style,
++}
++
++struct Section {
++    title: &'static str,
++    items: Vec<Item>,
++}
++
++struct Tab {
++    name: &'static str,
++    sections: Vec<Section>,
++}
++
++/// The tested options' places: tab, then its sections and their keys. A
++/// key that is not an option is passed over; `*style` is the menu's style.
++const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
++    (
++        "look.tab.display",
++        &[
++            ("look.section.output", &["display_mode", "resolution", "hdr", "frame_rate", "sync_interval"]),
++            ("look.section.image", &["gamma"]),
++            ("look.section.menu", &["*style", "panel_scale"]),
++        ],
++    ),
++    (
++        "look.tab.upscaling",
++        &[
++            (
++                "look.section.upscaler",
++                &["upscaler", "scaling_mode", "upscaler_mode", "upscaler_sharpening", "upscaler_sharpener", "ray_reconstruction"],
++            ),
++            ("look.section.detail", &["taa", "texture_detail"]),
++        ],
++    ),
++    (
++        "look.tab.frames",
++        &[
++            ("look.section.generation", &["frame_generation", "frame_generator"]),
++            ("look.section.latency", &["reflex"]),
++            ("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"]),
++        ],
++    ),
++    (
++        "look.tab.camera",
++        &[
++            ("look.section.camera", &["first_person", "first_person_fov"]),
++            ("look.section.effects", &["depth_of_field", "vignette", "aim_vignette", "dark_edges", "heat_haze"]),
++        ],
++    ),
++    ("look.tab.world", &[("look.section.world", &["draw_scale", "crowd_density", "traffic_density"])]),
++];
++
++/// The untested options' tabs, by their keys.
++const UNTESTED_TABS: [&str; 4] = ["look.tab.quality", "look.tab.shadows", "look.tab.textures", "look.tab.water"];
++
++fn untested_tab(key: &str) -> usize {
++    if key.contains("shadow") || key.starts_with("rt_") {
++        1
++    } else if key.starts_with("water") || key.starts_with("volumetrics") {
++        3
++    } else if key.starts_with("tex_")
++        || key.contains("lod")
++        || key.contains("texture")
++        || key.contains("mip")
++        || key.contains("cull")
++        || key.contains("decoration")
++        || key == "object_detail_distance"
++    {
++        2
++    } else {
++        0
++    }
++}
++
++/// The menu's options: those of a settings page, not one given at the launch alone.
++fn listed(opt: &super::Opt) -> bool {
++    !opt.def.at_launch() && !opt.def.ini_only()
++}
++
++/// The tabs with the options there are, every option in one of them.
++fn tabs(s: &State) -> Vec<Tab> {
++    let find = |key: &str| s.opts.iter().position(|o| o.def.key == key);
++    let mut placed = vec![false; s.opts.len()];
++    let mut tabs: Vec<Tab> = LAYOUT
++        .iter()
++        .map(|(name, sections)| Tab {
++            name,
++            sections: sections
++                .iter()
++                .map(|(title, keys)| Section {
++                    title,
++                    items: keys
++                        .iter()
++                        .filter_map(|&k| {
++                            if k == "*style" {
++                                return Some(Item::Style);
++                            }
++                            let o = find(k).filter(|&o| s.opts[o].def.page == Page::Picture && listed(&s.opts[o]))?;
++                            placed[o] = true;
++                            Some(Item::Opt(o))
++                        })
++                        .collect(),
++                })
++                .collect(),
++        })
++        .collect();
++    // Tested options this layout does not name: under "Other" in the first tab.
++    let other: Vec<Item> = (0..s.opts.len())
++        .filter(|&o| !placed[o] && s.opts[o].def.page == Page::Picture && listed(&s.opts[o]))
++        .map(Item::Opt)
++        .collect();
++    tabs[0].sections.push(Section { title: "look.section.other", items: other });
++    let mut untested: Vec<Vec<Item>> = vec![Vec::new(); UNTESTED_TABS.len()];
++    for (o, opt) in s.opts.iter().enumerate() {
++        if opt.def.page == Page::Untested && listed(opt) {
++            untested[untested_tab(opt.def.key)].push(Item::Opt(o));
++        }
++    }
++    for (name, items) in UNTESTED_TABS.iter().zip(untested) {
++        tabs.push(Tab { name, sections: vec![Section { title: "look.section.untested", items }] });
++    }
++    for t in &mut tabs {
++        t.sections.retain(|s| !s.items.is_empty());
++    }
++    tabs.retain(|t| !t.sections.is_empty());
++    tabs
++}
++
++fn rows(tab: &Tab) -> Vec<Item> {
++    tab.sections.iter().flat_map(|s| s.items.iter().copied()).collect()
++}
++
++/// The look's own words, in Portuguese (from the Larp's `locales/pt-BR.json`).
++fn t(key: &str) -> &str {
++    match key {
++        "look.title" => "CONFIGURAÇÕES DO STIVENLVDK",
++        "look.options" => "Opções",
++        "look.tab.display" => "Tela",
++        "look.tab.upscaling" => "Upscaling",
++        "look.tab.frames" => "Quadros",
++        "look.tab.camera" => "Câmera e efeitos",
++        "look.tab.world" => "Mundo",
++        "look.tab.quality" => "Qualidade",
++        "look.tab.shadows" => "Sombras",
++        "look.tab.textures" => "Texturas",
++        "look.tab.water" => "Água e volumétricos",
++        "look.section.output" => "Saída",
++        "look.section.image" => "Imagem",
++        "look.section.menu" => "Menu",
++        "look.section.upscaler" => "Upscaler",
++        "look.section.detail" => "Detalhe",
++        "look.section.generation" => "Geração de quadros",
++        "look.section.latency" => "Latência",
++        "look.section.blur" => "Desfoque de movimento",
++        "look.section.camera" => "Câmera",
++        "look.section.effects" => "Efeitos de tela",
++        "look.section.world" => "Distância e densidade",
++        "look.section.other" => "Outros",
++        "look.section.untested" => "Não testadas: lidas pelo jogo, o efeito aqui é desconhecido",
++        "look.menu_style.label" => "Estilo do menu",
++        "look.menu_style.about" => "A aparência deste menu: o novo ou o painel de texto clássico. O clássico tem também a página de Controles (trocar teclas). A tecla M troca na hora.",
++        "look.menu_style.new" => "novo",
++        "look.menu_style.classic" => "clássico",
++        "look.foot.reset_all" => "Redefinir tudo",
++        "look.foot.reset_default" => "Restaurar padrão",
++        "look.foot.switch_tab" => "Trocar aba",
++        "look.foot.select" => "Selecionar",
++        "look.foot.back" => "Voltar",
++        "look.reset.title" => "Restaurar as configurações padrão?",
++        "look.reset.text" => "As configurações desta aba voltarão aos valores padrão.",
++        "look.reset.yes" => "Sim",
++        "look.reset.no" => "Não",
++        "look.default.layer" => "Padrão: o valor que a camada escolhe (entre parênteses).",
++        "look.default.layer_name" => "Padrão (StivenLVDK)",
++        "look.default.title" => "Padrão: o valor que o jogo usa por conta própria.",
++        "look.default.title_name" => "Padrão (jogo)",
++        "look.res.output" => "Saída: {0}. Cada valor mostra o tamanho de renderização resultante.",
++        "look.res.needs_upscaler" => "Usado só com DLSS ou FSR ativado; caso contrário, a escala de renderização define o tamanho.",
++        "look.res.unused_upscaler" => "Sem efeito: DLSS ou FSR está ativado e o modo dele define o tamanho de renderização.",
++        "look.pending_restart" => "Algumas mudanças valem quando o jogo reiniciar.",
++        "menu.choice.on" => "ativado",
++        "menu.choice.off" => "desativado",
++        "menu.page_about.untested" => "O jogo as lê; o efeito delas neste port é desconhecido.",
++        "menu.status.no_hooks" => "Sem ganchos para esta versão: as opções do jogo não mudam.",
++        other => other,
++    }
++}
++
++/// An option's value as the menu shows it: `pick`, or the default.
++fn value_text(opt: &super::Opt, pick: Option<usize>) -> String {
++    pt::shown(opt.text(pick))
++}
++
++/// The values of option `o` as the help lists them (the default first),
++/// leaving out those the menu leaves out (`menu::hidden`).
++fn choices_of(s: &State, o: usize) -> Vec<usize> {
++    let def = s.opts[o].def;
++    (0..def.choices.len() + 1).filter(|&i| !menu::hidden(def, i)).collect()
++}
++
++/// How many values a row has and the place of the one it has, in the order
++/// the help lists them; none for a row whose value is not chosen here.
++fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
++    match *item {
++        Item::Opt(o) if s.opts[o].env.is_none() => {
++            let list = choices_of(s, o);
++            let now = menu::index(s.opts[o].wanted);
++            Some((list.len(), list.iter().position(|&i| i == now).unwrap_or(0)))
++        }
++        Item::Style => Some((2, usize::from(menu::classic(s)))),
++        _ => None,
++    }
++}
++
++/// The row given its value `to`, a place as [`values_of`] counts.
++fn set_to(s: &mut State, item: Item, to: usize) {
++    match item {
++        Item::Opt(o) => {
++            let Some(&index) = choices_of(s, o).get(to) else { return };
++            if menu::index(s.opts[o].wanted) != index {
++                menu::change(s, o, menu::pick(index));
++            }
++        }
++        Item::Style => {
++            if (to == 1) != menu::classic(s) {
++                menu::switch_style(s);
++            }
++        }
++    }
++}
++
++/// The new look's share of a press: `act`, the actions pressed or repeating.
++pub(super) fn act_on(s: &mut State, act: u32) {
++    let tabs = tabs(s);
++    let n = tabs.len();
++    if n == 0 {
++        return;
++    }
++    s.menu.look.row.resize(n, 0);
++    s.menu.look.tab = s.menu.look.tab.min(n - 1);
++    let tab = s.menu.look.tab;
++    let list = rows(&tabs[tab]);
++    let at = s.menu.look.row[tab].min(list.len().saturating_sub(1));
++    s.menu.note = None;
++    // Reset the tab? Yes or no, nothing else.
++    if s.menu.look.ask_reset {
++        if act & CONFIRM != 0 {
++            for item in &list {
++                if let Item::Opt(o) = *item
++                    && s.opts[o].env.is_none()
++                {
++                    menu::change(s, o, None);
++                }
++            }
++            s.menu.look.ask_reset = false;
++        } else if act & BACK != 0 {
++            s.menu.look.ask_reset = false;
++        }
++        return;
++    }
++    // Choosing from the row's list: up and down move, Enter takes, back leaves.
++    if let Some(k) = s.menu.look.choosing {
++        let Some((n, _)) = list.get(at).and_then(|i| values_of(s, i)) else {
++            s.menu.look.choosing = None;
++            return;
++        };
++        if act & UP != 0 {
++            s.menu.look.choosing = Some((k + n - 1) % n);
++        } else if act & DOWN != 0 {
++            s.menu.look.choosing = Some((k + 1) % n);
++        } else if act & CONFIRM != 0 {
++            s.menu.look.choosing = None;
++            set_to(s, list[at], k);
++        } else if act & BACK != 0 {
++            s.menu.look.choosing = None;
++        }
++        return;
++    }
++    if list.is_empty() {
++        if act & BACK != 0 {
++            menu::close(s);
++        }
++        return;
++    }
++    if act & UP != 0 {
++        s.menu.look.row[tab] = (at + list.len() - 1) % list.len();
++    } else if act & DOWN != 0 {
++        s.menu.look.row[tab] = (at + 1) % list.len();
++    } else if act & PREV_PAGE != 0 {
++        // StivenLVDK: so Q/E (LB/RB no controle) trocam de aba; as setas mudam o valor na hora.
++        s.menu.look.tab = (tab + n - 1) % n;
++    } else if act & NEXT_PAGE != 0 {
++        s.menu.look.tab = (tab + 1) % n;
++    } else if act & RESET_ALL != 0 {
++        s.menu.look.ask_reset = true;
++    } else if act & CONFIRM != 0
++        && let Some((n, now)) = list.get(at).and_then(|i| values_of(s, i))
++        && n > 2
++    {
++        s.menu.look.choosing = Some(now);
++    } else if act & (LEFT | RIGHT | CONFIRM | RESET) != 0 {
++        let back = act & LEFT != 0;
++        match list.get(at) {
++            Some(Item::Style) => {
++                if act & RESET == 0 || menu::classic(s) {
++                    menu::switch_style(s);
++                }
++            }
++            Some(&Item::Opt(o)) => match s.opts[o].def.env.filter(|_| s.opts[o].env.is_some()) {
++                Some(var) => s.menu.note = Some(format!("Fixado por {var} no ambiente: não muda aqui.")),
++                None if act & RESET != 0 => menu::change(s, o, None),
++                None => {
++                    let list = choices_of(s, o);
++                    let count = list.len();
++                    let now = list.iter().position(|&i| i == menu::index(s.opts[o].wanted)).unwrap_or(0);
++                    let next = if back { (now + count - 1) % count } else { (now + 1) % count };
++                    menu::change(s, o, menu::pick(list[next]));
++                }
++            },
++            None => {}
++        }
++    } else if act & BACK != 0 {
++        menu::close(s);
++    }
++}
++
++/// A row's control at the right of the list.
++#[derive(Clone, Copy, PartialEq, Debug)]
++enum Control {
++    /// Off or on, as a switch.
++    Switch(bool),
++    /// One of a list: the value, its place ("2 / 5") and both arrows.
++    Choice,
++}
++
++/// A line of the list as it is laid out.
++#[derive(Clone)]
++enum Line {
++    Heading(String),
++    Row { label: String, value: String, values: Vec<String>, control: Control, dim: bool, pending: bool },
++}
++
++/// What the picture shows, read from the state under its lock, so that the
++/// painting (at the present) needs nothing of it.
++#[derive(Clone)]
++struct View {
++    chinese: bool,
++    title: String,
++    tabs: Vec<String>,
++    tab: usize,
++    lines: Vec<Line>,
++    picked: usize,
++    help_title: String,
++    help_text: String,
++    options: Vec<(String, bool)>,
++    /// The option the cursor is on while a value is chosen from the list.
++    pub(super) choosing: Option<usize>,
++    notes: Vec<String>,
++    foot_note: Option<String>,
++    pad: bool,
++    ask_reset: bool,
++    see: u8,
++    /// The text's own scale (letters and button prompts, not the layout).
++    text: f32,
++    words: Words,
++}
++
++/// The look's own words in the language shown.
++#[derive(Clone)]
++struct Words {
++    options: String,
++    buttons: [(String, char); 5],
++    reset_title: String,
++    reset_text: String,
++    yes: String,
++    no: String,
++}
++
++fn upper(text: &str, chinese: bool) -> String {
++    if chinese { text.to_owned() } else { text.to_uppercase() }
++}
++
++/// As the Larp's (Darner's): a fifth of the game shows through.
++const SEE: u8 = 20;
++
++fn view(s: &State) -> View {
++    let chinese = false;
++    let tabs = tabs(s);
++    let tab = s.menu.look.tab.min(tabs.len() - 1);
++    let list = rows(&tabs[tab]);
++    let at = s.menu.look.row.get(tab).copied().unwrap_or(0).min(list.len().saturating_sub(1));
++    let style_words = [t("look.menu_style.new").to_owned(), t("look.menu_style.classic").to_owned()];
++    let mut lines = Vec::new();
++    let mut picked = 0;
++    let mut n = 0;
++    let mut pending_any = false;
++    for section in &tabs[tab].sections {
++        lines.push(Line::Heading(upper(t(section.title), chinese)));
++        for item in &section.items {
++            if n == at {
++                picked = lines.len();
++            }
++            n += 1;
++            lines.push(match *item {
++                Item::Style => Line::Row {
++                    label: t("look.menu_style.label").to_owned(),
++                    value: style_words[usize::from(menu::classic(s))].clone(),
++                    values: style_words.to_vec(),
++                    control: Control::Choice,
++                    dim: false,
++                    pending: false,
++                },
++                Item::Opt(o) => {
++                    let opt = &s.opts[o];
++                    let label = pt::label(opt.def.key, opt.def.label).to_owned();
++                    match &opt.env {
++                        Some((text, _)) => Line::Row {
++                            label,
++                            value: text.clone(),
++                            values: vec![text.clone()],
++                            control: Control::Choice,
++                            dim: true,
++                            pending: false,
++                        },
++                        None => {
++                            let picks = choices_of(s, o);
++                            let texts: Vec<&str> = opt.def.choices.iter().map(|c| c.text).collect();
++                            let control = match opt.wanted {
++                                Some(i) if texts == ["off", "on"] => Control::Switch(i == 1),
++                                _ => Control::Choice,
++                            };
++                            let pending = opt.wanted != opt.running && matches!(opt.when(s.live), When::Start(_));
++                            pending_any |= pending;
++                            let values: Vec<String> =
++                                picks.iter().map(|&j| with_size(s, opt, menu::pick(j), value_text(opt, menu::pick(j)))).collect();
++                            let value = with_size(s, opt, opt.wanted, value_text(opt, opt.wanted));
++                            Line::Row { label, value, values, control, dim: unused(s, opt), pending }
++                        }
++                    }
++                }
++            });
++        }
++    }
++    let (help_title, help_text, options, mut notes) = match list.get(at) {
++        Some(Item::Style) => (
++            t("look.menu_style.label").to_owned(),
++            t("look.menu_style.about").to_owned(),
++            vec![(style_words[0].clone(), !menu::classic(s)), (style_words[1].clone(), menu::classic(s))],
++            Vec::new(),
++        ),
++        Some(&Item::Opt(o)) => {
++            let opt = &s.opts[o];
++            // The default named for whose it is: the game's or the layer's.
++            let layer = opt.def.target.layer_default().is_some();
++            let whose = t(if layer { "look.default.layer_name" } else { "look.default.title_name" });
++            let mut options = Vec::new();
++            for j in choices_of(s, o) {
++                let p = menu::pick(j);
++                let text = match p {
++                    None => match opt.def.target.layer_default() {
++                        Some(d) => format!("{whose}: {}", pt::shown(d.to_owned())),
++                        None => whose.to_owned(),
++                    },
++                    Some(_) => value_text(opt, p),
++                };
++                options.push((with_size(s, opt, p, text), opt.wanted == p));
++            }
++            let mut notes = Vec::new();
++            if matches!(opt.def.key, "scaling_mode" | "upscaler_mode") {
++                let (w, h) = output_size(s);
++                notes.push(t("look.res.output").replace("{0}", &format!("{w} × {h}")));
++                if unused(s, opt) {
++                    notes.push(t(if opt.def.key == "scaling_mode" { "look.res.unused_upscaler" } else { "look.res.needs_upscaler" }).to_owned());
++                }
++            }
++            match (&opt.env, opt.def.env) {
++                (Some((text, _)), Some(var)) => {
++                    notes.push(format!("Fixado por {var}={text} no ambiente; o valor do arquivo não é usado."))
++                }
++                _ => {
++                    let when = opt.when(s.live);
++                    let soon = matches!(when, When::Now | When::Reset);
++                    let running = if opt.wanted != opt.running && !soon {
++                        format!("Nesta sessão: {}.", value_text(opt, opt.running))
++                    } else {
++                        pt::status(super::ours_status(opt.def.target))
++                    };
++                    // A line after a tab: plain help under the pink note, in white.
++                    notes.push(format!("{}\t{running}", super::file::when(when)));
++                }
++            }
++            if opt.env.is_none() {
++                // What the first value, the default, is.
++                let key = if layer { "look.default.layer" } else { "look.default.title" };
++                notes.push(format!("\t{}", t(key)));
++            }
++            if s.manager.is_none() && opt.def.target.in_block() {
++                notes.push(t("menu.status.no_hooks").to_owned());
++            }
++            (pt::label(opt.def.key, opt.def.label).to_owned(), pt::about(opt.def.key, opt.def.about).to_owned(), options, notes)
++        }
++        None => (String::new(), String::new(), Vec::new(), Vec::new()),
++    };
++    if tabs[tab].sections.iter().any(|s| s.title == "look.section.untested") {
++        notes.push(format!("\t{}", t("menu.page_about.untested")));
++    }
++    let foot_note = match &s.menu.note {
++        Some(note) => Some(note.clone()),
++        None if pending_any => Some(t("look.pending_restart").to_owned()),
++        None => None,
++    };
++    View {
++        chinese,
++        title: t("look.title").to_owned(),
++        tabs: tabs.iter().map(|t_| upper(t(t_.name), chinese)).collect(),
++        tab,
++        lines,
++        picked,
++        help_title: upper(&help_title, chinese),
++        help_text,
++        options,
++        choosing: s.menu.look.choosing,
++        notes,
++        foot_note,
++        // StivenLVDK: botoes do controle no rodape quando ele esta ligado ou foi o ultimo usado.
++        pad: s.menu.look.pad
++            || matches!(
++                crate::modules::gameinput::last_input(),
++                Some(crate::modules::gameinput::LastInput::Pad | crate::modules::gameinput::LastInput::PlayStationPad)
++            ),
++        ask_reset: s.menu.look.ask_reset,
++        see: SEE,
++        text: 1.0,
++        words: Words {
++            options: t("look.options").to_owned(),
++            buttons: [
++                (upper(t("look.foot.reset_all"), chinese), 'Y'),
++                (upper(t("look.foot.reset_default"), chinese), 'X'),
++                (upper(t("look.foot.switch_tab"), chinese), 'T'),
++                (upper(t("look.foot.select"), chinese), 'A'),
++                (upper(t("look.foot.back"), chinese), 'B'),
++            ],
++            reset_title: upper(t("look.reset.title"), chinese),
++            reset_text: t("look.reset.text").to_owned(),
++            yes: upper(t("look.reset.yes"), chinese),
++            no: upper(t("look.reset.no"), chinese),
++        },
++    }
++}
++
++fn opt_of<'a>(s: &'a State, key: &str) -> Option<&'a super::Opt> {
++    s.opts.iter().find(|o| o.def.key == key)
++}
++
++/// The value an option has in the file (the environment's first), if any.
++fn value_of(opt: &super::Opt) -> Option<f64> {
++    match &opt.env {
++        Some((_, v)) => Some(*v),
++        None => opt.wanted.map(|i| opt.def.choices[i].value),
++    }
++}
++
++/// The output size chosen (at the next start), else the console's default.
++fn output_size(s: &State) -> (u32, u32) {
++    match opt_of(s, "resolution").and_then(value_of) {
++        Some(v) => larp_game::settings::size_of(v),
++        None if larp_gpu::console::current() == larp_gpu::console::Console::SeriesS => (1920, 1080),
++        None => (3840, 2160),
++    }
++}
++
++/// Whether DLSS or FSR upscales (the default is the layer's DLSS or FSR).
++fn upscaler_on(s: &State) -> bool {
++    opt_of(s, "upscaler").and_then(value_of).is_none_or(|v| v != 0.0)
++}
++
++/// Whether the option does nothing as the others stand.
++fn unused(s: &State, opt: &super::Opt) -> bool {
++    match opt.def.key {
++        "scaling_mode" => upscaler_on(s),
++        "upscaler_mode" => !upscaler_on(s),
++        _ => false,
++    }
++}
++
++/// The render size of a value of the render scale or of the upscaler's mode,
++/// after its name: "2/3 · 1280 × 720".
++fn with_size(s: &State, opt: &super::Opt, pick: Option<usize>, text: String) -> String {
++    let (w, h) = output_size(s);
++    let size = match opt.def.key {
++        "scaling_mode" => {
++            let i = match pick {
++                Some(i) => Some(i),
++                None => opt.title.map(|v| v as usize),
++            };
++            i.and_then(|i| opt.def.choices.get(i)).and_then(|c| {
++                let (a, b) = c.text.split_once('/')?;
++                let (a, b): (f64, f64) = (a.parse().ok()?, b.parse().ok()?);
++                Some(((w as f64 * a / b).round() as u32, (h as f64 * a / b).round() as u32))
++            })
++        }
++        "upscaler_mode" => {
++            let r = match &opt.env {
++                Some((_, v)) => *v,
++                None => pick.map_or(0.5, |i| opt.def.choices[i].value),
++            };
++            let side = |x: u32| (((x as f64 * r) / 16.0).round() as u32 * 16).max(16);
++            Some((side(w), side(h)))
++        }
++        _ => None,
++    };
++    match size {
++        Some((a, b)) => format!("{text} · {a} × {b}"),
++        None => text,
++    }
++}
++
++/// Shows the menu as it stands in the new look, from the next present on.
++/// False if it cannot be (the caller shows the classic panel).
++pub(super) fn show(s: &State) -> bool {
++    if s.opts.is_empty() || tabs(s).is_empty() {
++        return false;
++    }
++    let v = view(s);
++    // A first painting here, small, tells whether GDI paints at all.
++    if paint(&v, 320, 180).is_none() {
++        return false;
++    }
++    larp_gpu::overlay::show_painted(Arc::new(move |w, h| paint(&v, w, h)));
++    true
++}
++
++// ---------------------------------------------------------------- painting
++
++type Rgb = (u8, u8, u8);
++
++const PLUM_TL: Rgb = (0x5A, 0x2E, 0x63);
++const PLUM_BL: Rgb = (0x45, 0x24, 0x56);
++const PLUM_TR: Rgb = (0x92, 0x4D, 0x8A);
++const PLUM_BR: Rgb = (0x5B, 0x25, 0x65);
++const WHITE: Rgb = (0xFF, 0xFF, 0xFF);
++const IVORY: Rgb = (0xFB, 0xF3, 0xED);
++const LILAC: Rgb = (0xD5, 0xA2, 0xD4);
++const INK: Rgb = (0x24, 0x00, 0x38);
++const PINK: Rgb = (0xFD, 0x74, 0xAF);
++const DIM: Rgb = (0xB8, 0x9C, 0xC0);
++
++const TITLE_FACE: &str = "Bahnschrift SemiBold Condensed";
++const HEAD_FACE: &str = "Bahnschrift SemiBold Condensed";
++const BODY_FACE: &str = "Verdana";
++const CHINESE_FACE: &str = "Microsoft YaHei UI";
++
++#[repr(C)]
++struct BitmapInfoHeader {
++    size: u32,
++    width: i32,
++    height: i32,
++    planes: u16,
++    bit_count: u16,
++    compression: u32,
++    size_image: u32,
++    x_pels_per_meter: i32,
++    y_pels_per_meter: i32,
++    clr_used: u32,
++    clr_important: u32,
++}
++
++#[repr(C)]
++struct BitmapInfo {
++    header: BitmapInfoHeader,
++    colors: [u32; 1],
++}
++
++#[repr(C)]
++struct GdiSize {
++    cx: i32,
++    cy: i32,
++}
++
++#[link(name = "gdi32")]
++unsafe extern "system" {
++    fn CreateCompatibleDC(hdc: *mut c_void) -> *mut c_void;
++    fn DeleteDC(hdc: *mut c_void) -> i32;
++    fn CreateDIBSection(
++        hdc: *mut c_void,
++        info: *const BitmapInfo,
++        usage: u32,
++        bits: *mut *mut c_void,
++        section: *mut c_void,
++        offset: u32,
++    ) -> *mut c_void;
++    fn SelectObject(hdc: *mut c_void, object: *mut c_void) -> *mut c_void;
++    fn DeleteObject(object: *mut c_void) -> i32;
++    #[allow(clippy::too_many_arguments)]
++    fn CreateFontW(
++        height: i32,
++        width: i32,
++        escapement: i32,
++        orientation: i32,
++        weight: i32,
++        italic: u32,
++        underline: u32,
++        strikeout: u32,
++        charset: u32,
++        out_precision: u32,
++        clip_precision: u32,
++        quality: u32,
++        pitch_and_family: u32,
++        face: *const u16,
++    ) -> *mut c_void;
++    fn SetBkMode(hdc: *mut c_void, mode: i32) -> i32;
++    fn SetTextColor(hdc: *mut c_void, color: u32) -> u32;
++    fn TextOutW(hdc: *mut c_void, x: i32, y: i32, text: *const u16, count: i32) -> i32;
++    fn GetTextExtentPoint32W(hdc: *mut c_void, text: *const u16, count: i32, size: *mut GdiSize) -> i32;
++    fn GdiFlush() -> i32;
++}
++
++const TRANSPARENT: i32 = 1;
++const ANTIALIASED_QUALITY: u32 = 4;
++const DEFAULT_CHARSET: u32 = 1;
++
++type Font = (&'static str, u32, i32);
++
++/// A DIB section to paint on: shapes into its pixels, text with GDI as it
++/// comes (GDI leaves the alpha byte of the pixels it touched at 0, which
++/// [`Canvas::finish`] makes solid).
++struct Canvas {
++    dc: *mut c_void,
++    bitmap: *mut c_void,
++    old: *mut c_void,
++    bits: *mut u8,
++    w: i32,
++    h: i32,
++    fonts: HashMap<Font, *mut c_void>,
++    chinese: bool,
++}
++
++impl Canvas {
++    fn new(w: u32, h: u32, chinese: bool) -> Option<Canvas> {
++        let info = BitmapInfo {
++            header: BitmapInfoHeader {
++                size: size_of::<BitmapInfoHeader>() as u32,
++                width: w as i32,
++                height: -(h as i32),
++                planes: 1,
++                bit_count: 32,
++                compression: 0,
++                size_image: 0,
++                x_pels_per_meter: 0,
++                y_pels_per_meter: 0,
++                clr_used: 0,
++                clr_important: 0,
++            },
++            colors: [0],
++        };
++        // SAFETY: a DC and a DIB section of our own, released in `drop`.
++        unsafe {
++            let dc = CreateCompatibleDC(std::ptr::null_mut());
++            if dc.is_null() {
++                return None;
++            }
++            let mut bits: *mut c_void = std::ptr::null_mut();
++            let bitmap = CreateDIBSection(dc, &info, 0, &mut bits, std::ptr::null_mut(), 0);
++            if bitmap.is_null() || bits.is_null() {
++                DeleteDC(dc);
++                return None;
++            }
++            let old = SelectObject(dc, bitmap);
++            SetBkMode(dc, TRANSPARENT);
++            Some(Canvas { dc, bitmap, old, bits: bits.cast(), w: w as i32, h: h as i32, fonts: HashMap::new(), chinese })
++        }
++    }
++
++    fn px(&mut self) -> &mut [u8] {
++        // SAFETY: the DIB section's pixels, 4 bytes each, ours while the canvas lives; GDI's
++        // drawing so far is finished first.
++        unsafe {
++            GdiFlush();
++            std::slice::from_raw_parts_mut(self.bits, (self.w * self.h * 4) as usize)
++        }
++    }
++
++    fn font(&mut self, (face, px, weight): Font) -> *mut c_void {
++        let face = if self.chinese { CHINESE_FACE } else { face };
++        *self.fonts.entry((face, px, weight)).or_insert_with(|| {
++            let name: Vec<u16> = face.encode_utf16().chain([0]).collect();
++            // SAFETY: a font of our own, deleted in `drop`.
++            unsafe { CreateFontW(-(px as i32), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, name.as_ptr()) }
++        })
++    }
++
++    fn width(&mut self, text: &str, font: Font) -> f32 {
++        let f = self.font(font);
++        let wide: Vec<u16> = text.encode_utf16().collect();
++        let mut size = GdiSize { cx: 0, cy: 0 };
++        // SAFETY: our DC and font; the text and size are ours.
++        unsafe {
++            SelectObject(self.dc, f);
++            GetTextExtentPoint32W(self.dc, wide.as_ptr(), wide.len() as i32, &mut size);
++        }
++        size.cx as f32
++    }
++
++    /// Text at `x` with its middle at `mid`.
++    fn text(&mut self, x: f32, mid: f32, text: &str, font: Font, (r, g, b): Rgb) {
++        let f = self.font(font);
++        let wide: Vec<u16> = text.encode_utf16().collect();
++        let top = mid - font.1 as f32 * if font.0 == BODY_FACE { 0.70 } else { 0.62 };
++        // SAFETY: our DC and font; the text is ours.
++        unsafe {
++            SelectObject(self.dc, f);
++            SetTextColor(self.dc, u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16);
++            TextOutW(self.dc, x.round() as i32, top.round() as i32, wide.as_ptr(), wide.len() as i32);
++        }
++    }
++
++    fn text_right(&mut self, right: f32, mid: f32, text: &str, font: Font, rgb: Rgb) {
++        let w = self.width(text, font);
++        self.text(right - w, mid, text, font, rgb);
++    }
++
++    /// `text` cut with "…" to fit `room`.
++    fn fitted(&mut self, text: &str, font: Font, room: f32) -> String {
++        if self.width(text, font) <= room {
++            return text.to_owned();
++        }
++        let chars: Vec<char> = text.chars().collect();
++        for n in (0..chars.len()).rev() {
++            let cut = chars[..n].iter().collect::<String>().trim_end().to_owned() + "…";
++            if self.width(&cut, font) <= room {
++                return cut;
++            }
++        }
++        String::new()
++    }
++
++    /// `text` broken into lines no wider than `room`.
++    fn wrap(&mut self, text: &str, font: Font, room: f32) -> Vec<String> {
++        let mut lines = Vec::new();
++        let mut line = String::new();
++        let cjk = false; // so portugues aqui (o Larp quebrava letra a letra em chines)
++        let pieces: Vec<String> =
++            if cjk { text.chars().map(String::from).collect() } else { text.split_whitespace().map(|w| format!("{w} ")).collect() };
++        for p in pieces {
++            let next = format!("{line}{p}");
++            if !line.is_empty() && self.width(next.trim_end(), font) > room {
++                lines.push(line.trim_end().to_owned());
++                line = p;
++            } else {
++                line = next;
++            }
++        }
++        if !line.trim().is_empty() {
++            lines.push(line.trim_end().to_owned());
++        }
++        lines
++    }
++
++    /// `rgb` over pixel `(x, y)` by `a`; `solid`: the pixel becomes as solid as that much of it.
++    fn put(px: &mut [u8], w: i32, h: i32, x: i32, y: i32, (r, g, b): Rgb, a: f32, solid: bool) {
++        if x < 0 || y < 0 || x >= w || y >= h || a <= 0.0 {
++            return;
++        }
++        let a = a.min(1.0);
++        let i = (y * w + x) as usize * 4;
++        let p = &mut px[i..i + 4];
++        p[0] = mix(p[0], b, a);
++        p[1] = mix(p[1], g, a);
++        p[2] = mix(p[2], r, a);
++        if solid {
++            let old = if p[3] == 0 { 255.0 } else { f32::from(p[3]) };
++            p[3] = (old + (255.0 - old) * a).round().clamp(1.0, 255.0) as u8;
++        }
++    }
++
++    fn rect(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, rgb: Rgb, a: f32, solid: bool) {
++        let (w, h) = (self.w, self.h);
++        let px = self.px();
++        for y in (y0.floor() as i32).max(0)..(y1.ceil() as i32).min(h) {
++            let cy = (y1.min(y as f32 + 1.0) - y0.max(y as f32)).clamp(0.0, 1.0);
++            for x in (x0.floor() as i32).max(0)..(x1.ceil() as i32).min(w) {
++                let cx = (x1.min(x as f32 + 1.0) - x0.max(x as f32)).clamp(0.0, 1.0);
++                Self::put(px, w, h, x, y, rgb, a * cx * cy, solid);
++            }
++        }
++    }
++
++    fn gradient(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, left: Rgb, right: Rgb) {
++        let (w, h) = (self.w, self.h);
++        let px = self.px();
++        let span = (x1 - x0).max(1.0);
++        for x in (x0.floor() as i32).max(0)..(x1.ceil() as i32).min(w) {
++            let t = ((x as f32 + 0.5 - x0) / span).clamp(0.0, 1.0);
++            let cx = (x1.min(x as f32 + 1.0) - x0.max(x as f32)).clamp(0.0, 1.0);
++            let c = mix_rgb(left, right, t);
++            for y in (y0.floor() as i32).max(0)..(y1.ceil() as i32).min(h) {
++                let cy = (y1.min(y as f32 + 1.0) - y0.max(y as f32)).clamp(0.0, 1.0);
++                Self::put(px, w, h, x, y, c, cx * cy, true);
++            }
++        }
++    }
++
++    fn outline(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, t: f32, rgb: Rgb, a: f32) {
++        self.rect(x0, y0, x1, y0 + t, rgb, a, true);
++        self.rect(x0, y1 - t, x1, y1, rgb, a, true);
++        self.rect(x0, y0 + t, x0 + t, y1 - t, rgb, a, true);
++        self.rect(x1 - t, y0 + t, x1, y1 - t, rgb, a, true);
++    }
++
++    /// A shape by its signed distance (negative inside) over its box, smoothed at the edge.
++    fn shape(&mut self, (x0, y0, x1, y1): (f32, f32, f32, f32), rgb: Rgb, a: f32, solid: bool, d: impl Fn(f32, f32) -> f32) {
++        let (w, h) = (self.w, self.h);
++        let px = self.px();
++        for y in (y0.floor() as i32 - 1).max(0)..(y1.ceil() as i32 + 1).min(h) {
++            for x in (x0.floor() as i32 - 1).max(0)..(x1.ceil() as i32 + 1).min(w) {
++                let cover = (0.5 - d(x as f32 + 0.5, y as f32 + 0.5)).clamp(0.0, 1.0);
++                if cover > 0.0 {
++                    Self::put(px, w, h, x, y, rgb, a * cover, solid);
++                }
++            }
++        }
++    }
++
++    fn capsule(&mut self, x: f32, y: f32, w: f32, h: f32, rgb: Rgb) {
++        let r = h / 2.0;
++        let (ax, bx, cy) = (x + r, x + w - r, y + r);
++        self.shape((x, y, x + w, y + h), rgb, 1.0, true, |px, py| {
++            let qx = px.clamp(ax, bx);
++            ((px - qx).powi(2) + (py - cy).powi(2)).sqrt() - r
++        });
++    }
++
++    fn disc(&mut self, cx: f32, cy: f32, r: f32, rgb: Rgb) {
++        self.shape((cx - r, cy - r, cx + r, cy + r), rgb, 1.0, true, |px, py| ((px - cx).powi(2) + (py - cy).powi(2)).sqrt() - r);
++    }
++
++    fn ring(&mut self, cx: f32, cy: f32, r: f32, t: f32, rgb: Rgb) {
++        self.shape((cx - r - t, cy - r - t, cx + r + t, cy + r + t), rgb, 1.0, true, |px, py| {
++            (((px - cx).powi(2) + (py - cy).powi(2)).sqrt() - r).abs() - t / 2.0
++        });
++    }
++
++    fn line(&mut self, (ax, ay): (f32, f32), (bx, by): (f32, f32), t: f32, rgb: Rgb) {
++        let (dx, dy) = (bx - ax, by - ay);
++        let len2 = (dx * dx + dy * dy).max(1e-6);
++        let r = t / 2.0;
++        let b = (ax.min(bx) - r, ay.min(by) - r, ax.max(bx) + r, ay.max(by) + r);
++        self.shape(b, rgb, 1.0, true, |px, py| {
++            let s = (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0);
++            ((px - ax - s * dx).powi(2) + (py - ay - s * dy).powi(2)).sqrt() - r
++        });
++    }
++
++    /// A chevron pointing left or right, its middle at `(x, y)`, `h` high.
++    fn chevron(&mut self, x: f32, y: f32, h: f32, right: bool, rgb: Rgb) {
++        let w = h * 0.45 * if right { 1.0 } else { -1.0 };
++        let t = (h * 0.13).max(1.4);
++        self.line((x - w / 2.0, y - h / 2.0), (x + w / 2.0, y), t, rgb);
++        self.line((x + w / 2.0, y), (x - w / 2.0, y + h / 2.0), t, rgb);
++    }
++
++    /// The picture as RGBA: GDI's letters (alpha left at 0) made solid.
++    fn finish(mut self) -> Vec<[u8; 4]> {
++        self.px().chunks_exact(4).map(|p| [p[2], p[1], p[0], if p[3] == 0 { 255 } else { p[3] }]).collect()
++    }
++}
++
++impl Drop for Canvas {
++    fn drop(&mut self) {
++        // SAFETY: objects created by `new` and `font`, deselected before deletion.
++        unsafe {
++            SelectObject(self.dc, self.old);
++            for &f in self.fonts.values() {
++                DeleteObject(f);
++            }
++            DeleteObject(self.bitmap);
++            DeleteDC(self.dc);
++        }
++    }
++}
++
++fn mix(a: u8, b: u8, t: f32) -> u8 {
++    (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round().clamp(0.0, 255.0) as u8
++}
++
++fn mix_rgb(a: Rgb, b: Rgb, t: f32) -> Rgb {
++    (mix(a.0, b.0, t), mix(a.1, b.1, t), mix(a.2, b.2, t))
++}
++
++/// The reference's measures scaled into the picture: `k` reference pixels to one, and the
++/// 16:9 area's corner.
++#[derive(Clone, Copy)]
++struct Geo {
++    k: f32,
++    ox: f32,
++    oy: f32,
++    /// The text's own scale ([`TEXTS`]).
++    text: f32,
++}
++
++impl Geo {
++    fn x(&self, v: f32) -> f32 {
++        self.ox + v * self.k
++    }
++    fn y(&self, v: f32) -> f32 {
++        self.oy + v * self.k
++    }
++    fn s(&self, v: f32) -> f32 {
++        v * self.k
++    }
++    fn px(&self, v: f32) -> u32 {
++        (v * self.k * self.text).round().max(8.0) as u32
++    }
++}
++
++/// A row's control at the right of the list, its middle at `mid`.
++#[allow(clippy::too_many_arguments)]
++fn draw_control(
++    c: &mut Canvas,
++    geo: Geo,
++    control: Control,
++    value: &str,
++    values: &[String],
++    mid: f32,
++    arrow_right: f32,
++    picked: bool,
++    dim: bool,
++    font: Font,
++    label_end: f32,
++    yes_no: (&str, &str),
++) {
++    let ink = if picked { INK } else if dim { DIM } else { WHITE };
++    let chevron_h = geo.s(17.0);
++    match control {
++        Control::Switch(on) => {
++            // The word, then the switch at the right.
++            let (x, wd, ht) = (geo.x(875.0), geo.s(61.0), geo.s(28.0));
++            let track = if on { PINK } else if picked { (0xB9, 0xA6, 0xBE) } else { (0x8F, 0x7B, 0x96) };
++            c.capsule(x, mid - ht / 2.0, wd, ht, track);
++            let r = ht / 2.0 - geo.s(3.0);
++            let cx = if on { x + wd - ht / 2.0 } else { x + ht / 2.0 };
++            c.disc(cx, mid, r, IVORY);
++            c.text_right(geo.x(855.0), mid, if on { yes_no.0 } else { yes_no.1 }, font, ink);
++        }
++        Control::Choice => {
++            // As Darner's: the value, its place in the list ("1 / 4"), then both arrows at the right.
++            let left = geo.x(arrow_right - 36.0);
++            let right = geo.x(arrow_right);
++            let at = values.iter().position(|v| v == value);
++            let mut end = geo.x(855.0);
++            if let (Some(i), true) = (at, values.len() > 1) {
++                let count = format!("{}  /  {}", i + 1, values.len());
++                c.text_right(end, mid, &count, font, ink);
++                end -= c.width(&count, font) + geo.s(26.0);
++            }
++            let room = (end - label_end - geo.s(40.0)).max(geo.s(200.0));
++            let shown = c.fitted(value, font, room);
++            c.text_right(end, mid, &shown, font, ink);
++            if values.len() > 1 {
++                c.chevron(left, mid, chevron_h, false, ink);
++                c.chevron(right, mid, chevron_h, true, ink);
++            }
++        }
++    }
++}
++
++/// A button's word and its key at the foot, ending at `right`. Where it begins.
++#[allow(clippy::too_many_arguments)]
++fn foot_button(c: &mut Canvas, geo: Geo, right: f32, mid: f32, word: &str, key: char, pad: bool, px: u32) -> f32 {
++    let r = geo.s(17.0) * geo.text;
++    let gap = geo.s(14.0) * geo.text;
++    let key_font = (HEAD_FACE, geo.px(19.0), 400);
++    let boxed = |c: &mut Canvas, k: &str| {
++        let kw = c.width(k, key_font);
++        let key_w = kw + geo.s(22.0);
++        c.outline(right - key_w, mid - r, right, mid + r, geo.s(2.0).max(1.0), WHITE, 1.0);
++        c.text(right - key_w + geo.s(11.0), mid, k, key_font, WHITE);
++        key_w
++    };
++    let key_w = if key == 'T' {
++        boxed(c, if pad { "LB / RB" } else { "Q / E" })
++    } else if pad {
++        let cx = right - r;
++        c.ring(cx, mid, r - geo.s(1.0), geo.s(2.2), WHITE);
++        let k = key.to_string();
++        let kf = (HEAD_FACE, geo.px(22.0), 400);
++        let kw = c.width(&k, kf);
++        c.text(cx - kw / 2.0, mid, &k, kf, WHITE);
++        2.0 * r
++    } else {
++        boxed(
++            c,
++            match key {
++                'A' => "ENTER",
++                'X' => "ESPAÇO",
++                'Y' => "F",
++                _ => "ESC",
++            },
++        )
++    };
++    let font = (HEAD_FACE, px, 400);
++    let ww = c.width(word, font);
++    let x = right - key_w - gap - ww;
++    c.text(x, mid, word, font, WHITE);
++    x
++}
++
++/// The picture of `v` for an output `w` x `h`.
++fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
++    if w < 64 || h < 36 {
++        return None;
++    }
++    let mut c = Canvas::new(w, h, v.chinese)?;
++    let k = (w as f32 / 1920.0).min(h as f32 / 1080.0);
++    let geo = Geo { k, ox: (w as f32 - 1920.0 * k) / 2.0, oy: (h as f32 - 1080.0 * k) / 2.0, text: v.text };
++    // The background: the plum gradient (darkest bottom left, lightest top right), see-through.
++    {
++        let alpha = (255.0 * (1.0 - f32::from(v.see) / 100.0)).round() as u8;
++        let (fw, fh) = ((w.max(2) - 1) as f32, (h.max(2) - 1) as f32);
++        let px = c.px();
++        for y in 0..h as usize {
++            let t = y as f32 / fh;
++            let (l, r) = (mix_rgb(PLUM_TL, PLUM_BL, t), mix_rgb(PLUM_TR, PLUM_BR, t));
++            for x in 0..w as usize {
++                let col = mix_rgb(l, r, x as f32 / fw);
++                let i = (y * w as usize + x) * 4;
++                px[i..i + 4].copy_from_slice(&[col.2, col.1, col.0, alpha]);
++            }
++        }
++    }
++    let line_t = geo.s(1.5).max(1.0);
++    let tab_font = (TITLE_FACE, geo.px(27.0), 400);
++    let heading_font = (HEAD_FACE, geo.px(35.0), 400);
++    let label_font = (BODY_FACE, geo.px(24.0), 400);
++    let help_font = (BODY_FACE, geo.px(25.0), 400);
++    let help_strong = (BODY_FACE, geo.px(25.0), 600);
++
++    // The title and the tabs.
++    c.text(geo.x(33.0), geo.y(45.0), &v.title, (TITLE_FACE, geo.px(37.0), 400), WHITE);
++    // As Darner's tab bar: a narrow strip over the list's width, each tab a light see-through
++    // block as wide as its name, slanted at both sides, the tab shown white with dark letters.
++    // What does not fit is hidden, faded out where it begins; the strip slides so the tab shown
++    // is in sight. The keys that turn the tabs at both ends.
++    let (ty0, ty1) = (geo.y(77.0), geo.y(112.0));
++    let tmid = (ty0 + ty1) / 2.0;
++    let (key_l, key_r) = if v.pad { ("LB", "RB") } else { ("Q", "E") };
++    let (room0, room1) = (geo.x(76.0), geo.x(985.0));
++    let (pad_x, gap, slant, fade) = (geo.s(15.0), geo.s(6.0), geo.s(6.0), geo.s(56.0));
++    let widths: Vec<f32> = v.tabs.iter().map(|n| c.width(n, tab_font) + 2.0 * pad_x).collect();
++    let mut starts = Vec::with_capacity(widths.len());
++    let mut x = 0.0;
++    for wd in &widths {
++        starts.push(x);
++        x += wd + gap;
++    }
++    let row_len = x - gap;
++    let room = room1 - room0;
++    let shown_end = starts[v.tab] + widths[v.tab] + if v.tab + 1 < widths.len() { fade } else { 0.0 };
++    let shift = (shown_end - room).max(0.0).min((row_len - room).max(0.0));
++    // The strip's ground before the tabs: what hidden parts and the fade go back to.
++    let (sx0, sx1) = (0u32, ((room1 + slant * 2.0 + geo.s(400.0)) as u32).min(w));
++    let (sy0, sy1) = ((ty0.floor() as u32).saturating_sub(1), (ty1.ceil() as u32 + 1).min(h));
++    let ground: Vec<[u8; 4]> = {
++        let bits = c.px();
++        (sy0..sy1)
++            .flat_map(|y| (sx0..sx1).map(move |x| (x, y)))
++            .map(|(x, y)| {
++                let i = ((y * w + x) * 4) as usize;
++                [bits[i], bits[i + 1], bits[i + 2], bits[i + 3]]
++            })
++            .collect()
++    };
++    for (i, name) in v.tabs.iter().enumerate() {
++        let x0 = room0 + starts[i] - shift;
++        let x1 = x0 + widths[i];
++        if x1 <= room0 - slant || x0 >= room1 + slant {
++            continue;
++        }
++        let active = i == v.tab;
++        let (hh, s) = (ty1 - ty0, slant);
++        // Both sides lean as "/": the bottom further left than the top.
++        c.shape((x0 - s, ty0, x1 + s, ty1), WHITE, if active { 1.0 } else { 0.16 }, !active, |px, py| {
++            let off = s * ((py - ty0) / hh - 0.5);
++            (x0 - off - px).max(px - (x1 - off)).max(ty0 - py).max(py - ty1)
++        });
++        let tw = c.width(name, tab_font);
++        c.text(x0 + (widths[i] - tw) / 2.0, tmid, name, tab_font, if active { INK } else { WHITE });
++    }
++    // Past the ends: the ground again; just inside an end with more hidden past it, a fade to it.
++    let (hidden_l, hidden_r) = (shift > 0.5, row_len - shift > room + 0.5);
++    {
++        let out = c.px();
++        for y in sy0..sy1 {
++            for x in sx0..sx1 {
++                let fx = x as f32 + 0.5;
++                let back = if fx < room0 || fx > room1 {
++                    1.0
++                } else if hidden_r && fx > room1 - fade {
++                    (fx - (room1 - fade)) / fade
++                } else if hidden_l && fx < room0 + fade {
++                    ((room0 + fade) - fx) / fade
++                } else {
++                    0.0
++                };
++                if back > 0.0 {
++                    let g = ground[((y - sy0) * (sx1 - sx0) + (x - sx0)) as usize];
++                    let (i, k) = (((y * w + x) * 4) as usize, back.min(1.0));
++                    for b in 0..3 {
++                        out[i + b] = (f32::from(out[i + b]) * (1.0 - k) + f32::from(g[b]) * k).round() as u8;
++                    }
++                    // GDI's letters leave the alpha at 0: the ground's is kept.
++                    out[i + 3] = g[3].max(out[i + 3]);
++                }
++            }
++        }
++    }
++    let right_key = (room0 + row_len.min(room) + geo.s(35.0)).min(room1 + geo.s(35.0));
++    for (kname, kx) in [(key_l, geo.x(48.0)), (key_r, right_key)] {
++        let kf = (HEAD_FACE, geo.px(19.0), 700);
++        let kw = c.width(kname, kf);
++        let (bw, bh) = ((kw + geo.s(12.0)).max(geo.s(30.0)), geo.s(22.0));
++        c.rect(kx - bw / 2.0, tmid - bh / 2.0, kx + bw / 2.0, tmid + bh / 2.0, WHITE, 1.0, true);
++        c.text(kx - kw / 2.0, tmid, kname, kf, INK);
++    }
++
++    // The list: rows always 68 high (the list scrolls), a heading 68 high with 30 before it.
++    let (top, bottom): (f32, f32) = (171.0, 850.0);
++    let mut ys: Vec<(f32, f32)> = Vec::with_capacity(v.lines.len());
++    let mut y = top;
++    for (i, l) in v.lines.iter().enumerate() {
++        if matches!(l, Line::Heading(_)) && i > 0 {
++            y += 30.0;
++        }
++        ys.push((y, y + 68.0));
++        y += 68.0;
++    }
++    let content_end = y;
++    let mut scroll: f32 = 0.0;
++    if let Some(&(_, end)) = ys.get(v.picked) {
++        let at = v.picked;
++        let first = if at > 0 && matches!(v.lines[at - 1], Line::Heading(_)) { at - 1 } else { at };
++        if end > bottom {
++            scroll = end - bottom;
++        }
++        if ys[first].0 - scroll < top {
++            scroll = ys[first].0 - top;
++        }
++    }
++    scroll = scroll.clamp(0.0, (content_end - bottom).max(0.0));
++    let (lx0, lx1): (f32, f32) = (33.0, 970.0);
++    let arrow_right = 925.0;
++    let yes_no = (t("menu.choice.on"), t("menu.choice.off"));
++    let mut counter = (0, 0);
++    for (i, (l, &(y0, y1))) in v.lines.iter().zip(&ys).enumerate() {
++        if matches!(l, Line::Row { .. }) {
++            counter.1 += 1;
++            if i == v.picked {
++                counter.0 = counter.1;
++            }
++        }
++        let (y0, y1) = (y0 - scroll, y1 - scroll);
++        if y0 < top - 0.5 || y1 > bottom + 0.5 {
++            continue;
++        }
++        // A heading is not left at the foot without its first row.
++        if matches!(l, Line::Heading(_)) && ys.get(i + 1).is_some_and(|&(_, next)| next - scroll > bottom + 0.5) {
++            continue;
++        }
++        let mid = geo.y((y0 + y1) / 2.0);
++        match l {
++            Line::Heading(title) => c.text(geo.x(lx0), geo.y(y0 + 35.0), title, heading_font, WHITE),
++            Line::Row { label, value, values, control, dim, pending } => {
++                let picked = i == v.picked;
++                let ink = if picked { INK } else if *dim { DIM } else { WHITE };
++                if picked {
++                    c.gradient(geo.x(lx0), geo.y(y0 + 2.0), geo.x(lx1), geo.y(y1 - 2.0), IVORY, LILAC);
++                } else {
++                    c.rect(geo.x(lx0), geo.y(y1) - line_t, geo.x(950.0), geo.y(y1), WHITE, 0.18, false);
++                }
++                if *pending {
++                    c.disc(geo.x(lx0 + 7.0), mid, geo.s(3.5), PINK);
++                }
++                let label = c.fitted(label, label_font, geo.s(520.0));
++                c.text(geo.x(lx0 + 16.0), mid, &label, label_font, ink);
++                let label_end = geo.x(lx0 + 16.0) + c.width(&label, label_font);
++                draw_control(&mut c, geo, *control, value, values, mid, arrow_right, picked, *dim, label_font, label_end, yes_no);
++            }
++        }
++    }
++    // Where the row picked is in the list, under it at the left: "17 / 24".
++    if counter.0 > 0 {
++        let (cf, cy) = ((BODY_FACE, geo.px(23.0), 400), geo.y(879.0));
++        let here = counter.0.to_string();
++        let rest = format!("  /  {}", counter.1);
++        c.text(geo.x(lx0), cy, &here, cf, WHITE);
++        let hw = c.width(&here, cf);
++        c.text(geo.x(lx0) + hw, cy, &rest, cf, DIM);
++    }
++    // More above or below: a thin light bar at the list's right, as long as the part shown.
++    let total = content_end - top;
++    if total > bottom - top + 0.5 {
++        let (bx0, bx1) = (geo.x(978.0), geo.x(985.0));
++        let shown = (bottom - top) / total;
++        let t0 = top + (bottom - top) * (scroll / total);
++        let t1 = (t0 + (bottom - top) * shown).min(bottom);
++        c.rect(bx0, geo.y(t0), bx1, geo.y(t1), WHITE, 0.3, true);
++    }
++
++    // The help on the right: the title level with the first heading, a pink line under it,
++    // then the text 39 a line.
++    let (hx0, hx1): (f32, f32) = (1182.0, 1869.0);
++    let mut hy = top;
++    c.text(geo.x(hx0), geo.y(hy + 35.0), &v.help_title, heading_font, WHITE);
++    c.rect(geo.x(hx0), geo.y(hy + 63.0), geo.x(hx1), geo.y(hy + 63.0) + line_t, PINK, 0.9, true);
++    hy += 109.0;
++    let step = 39.0;
++    for l in c.wrap(&v.help_text, help_font, geo.s(hx1 - hx0)) {
++        c.text(geo.x(hx0), geo.y(hy), &l, help_font, WHITE);
++        hy += step;
++    }
++    if v.options.len() > 1 {
++        hy += 18.0;
++        c.text(geo.x(hx0), geo.y(hy), &v.words.options, help_strong, WHITE);
++        hy += 40.0;
++        for (n, (o, current)) in v.options.iter().enumerate() {
++            if hy > 960.0 {
++                break;
++            }
++            if v.choosing == Some(n) {
++                c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx1), geo.y(hy + 19.0), WHITE, 0.25, true);
++                c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx0 + 6.0), geo.y(hy + 19.0), PINK, 0.9, true);
++            }
++            c.text(geo.x(hx0 + 26.0), geo.y(hy), o, if *current { help_strong } else { help_font }, if *current { IVORY } else { WHITE });
++            hy += 38.0;
++        }
++    }
++    if !v.notes.is_empty() {
++        hy += 18.0;
++        for note in &v.notes {
++            // A line after a tab: plain help under the pink warning, in white.
++            let (warn, plain) = note.split_once('\t').unwrap_or((note.as_str(), ""));
++            for (part, ink, f) in [(warn, PINK, (BODY_FACE, geo.px(23.0), 400)), (plain, WHITE, help_font)] {
++                for l in c.wrap(part, f, geo.s(hx1 - hx0)) {
++                    if hy > 990.0 {
++                        break;
++                    }
++                    c.text(geo.x(hx0), geo.y(hy), &l, f, ink);
++                    hy += step;
++                }
++            }
++        }
++    }
++
++    // The foot: what the menu says, and the buttons.
++    let foot_mid = geo.y(1036.0);
++    let foot_px = geo.px(30.0);
++    let mut right = geo.x(1884.0);
++    for (word, key) in v.words.buttons.iter().rev() {
++        right = foot_button(&mut c, geo, right, foot_mid, word, *key, v.pad, foot_px);
++        right -= geo.s(36.0);
++    }
++    if let Some(note) = &v.foot_note {
++        let f = (BODY_FACE, geo.px(24.0), 400);
++        let beside = right - geo.x(33.0);
++        let (mid, room) = if c.width(note, f) <= beside { (foot_mid, beside) } else { (geo.y(990.0), geo.s(1851.0)) };
++        let note = c.fitted(note, f, room);
++        c.text(geo.x(33.0), mid, &note, f, PINK);
++    }
++
++    // Reset the tab? Over all of it.
++    if v.ask_reset {
++        c.rect(0.0, 0.0, w as f32, h as f32, (0x72, 0x3A, 0x60), 1.0, true);
++        let big = (HEAD_FACE, geo.px(80.0), 400);
++        let mut yy = 448.0;
++        for l in c.wrap(&v.words.reset_title, big, geo.s(900.0)) {
++            c.text(geo.x(480.0), geo.y(yy), &l, big, WHITE);
++            yy += 86.0;
++        }
++        let ly = yy - 86.0 + 53.0;
++        c.gradient(geo.x(480.0), geo.y(ly), geo.x(1130.0), geo.y(ly) + geo.s(2.0).max(1.0), PINK, mix_rgb(PINK, (0x72, 0x3A, 0x60), 0.8));
++        let mut ty = ly + 45.0;
++        for l in c.wrap(&v.words.reset_text, help_font, geo.s(620.0)) {
++            c.text(geo.x(480.0), geo.y(ty), &l, help_font, WHITE);
++            ty += 39.0;
++        }
++        let mut right = geo.x(1884.0);
++        right = foot_button(&mut c, geo, right, foot_mid, &v.words.no, 'B', v.pad, foot_px);
++        right -= geo.s(36.0);
++        foot_button(&mut c, geo, right, foot_mid, &v.words.yes, 'A', v.pad, foot_px);
++    }
++    Some((w, h, c.finish()))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// StivenLVDK: pinta uma tela de exemplo em `LOOK_SNAPSHOT` (BMP 32 bits) para conferir o visual.
++    #[test]
++    #[ignore]
++    fn snapshot() {
++        let Ok(out) = std::env::var("LOOK_SNAPSHOT") else { return };
++        let row = |l: &str, v: &str, vals: &[&str], c: Control| Line::Row {
++            label: l.into(),
++            value: v.into(),
++            values: vals.iter().map(|s| s.to_string()).collect(),
++            control: c,
++            dim: false,
++            pending: false,
++        };
++        let v = View {
++            chinese: false,
++            title: t("look.title").into(),
++            tabs: ["Tela", "Upscaling", "Quadros", "Câmera e efeitos", "Mundo", "Qualidade", "Sombras", "Texturas", "Água e volumétricos"]
++                .iter()
++                .map(|s| s.to_uppercase())
++                .collect(),
++            tab: 2,
++            lines: vec![
++                Line::Heading("GERAÇÃO DE QUADROS".into()),
++                row("Geração de quadros", "4x", &["padrão do jogo", "desligado", "2x", "3x", "4x", "5x", "6x"], Control::Choice),
++                row("Gerador de quadros", "DLSS", &["padrão do jogo", "DLSS", "FSR"], Control::Choice),
++                Line::Heading("LATÊNCIA".into()),
++                row("NVIDIA Reflex", "boost", &["padrão do jogo", "desligado", "ligado", "boost"], Control::Choice),
++                Line::Heading("DESFOQUE DE MOVIMENTO".into()),
++                row("Desfoque de movimento", "desativado", &["desativado", "ativado"], Control::Switch(false)),
++                row("Limite do desfoque", "padrão do jogo", &["padrão do jogo", "1", "2"], Control::Choice),
++            ],
++            picked: 1,
++            help_title: "GERAÇÃO DE QUADROS".into(),
++            help_text: "Quantos quadros saem por quadro do jogo: o gerador cria os do meio. Até 6x no MFG Super Motion.".into(),
++            options: ["Padrão (jogo)", "desligado", "2x", "3x", "4x", "5x", "6x"].iter().map(|s| (s.to_string(), *s == "4x")).collect(),
++            choosing: None,
++            notes: vec!["Vale na hora.\tAtivo: DLSS FG 4x.".into(), "\tPadrão: o valor que o jogo usa por conta própria.".into()],
++            foot_note: None,
++            pad: false,
++            ask_reset: false,
++            see: SEE,
++            text: 1.0,
++            words: Words {
++                options: t("look.options").into(),
++                buttons: [
++                    (t("look.foot.reset_all").to_uppercase(), 'Y'),
++                    (t("look.foot.reset_default").to_uppercase(), 'X'),
++                    (t("look.foot.switch_tab").to_uppercase(), 'T'),
++                    (t("look.foot.select").to_uppercase(), 'A'),
++                    (t("look.foot.back").to_uppercase(), 'B'),
++                ],
++                reset_title: t("look.reset.title").to_uppercase(),
++                reset_text: t("look.reset.text").into(),
++                yes: t("look.reset.yes").to_uppercase(),
++                no: t("look.reset.no").to_uppercase(),
++            },
++        };
++        let (w, h, px) = paint(&v, 1920, 1080).expect("painted");
++        let mut bmp = Vec::new();
++        let size = 54 + w * h * 4;
++        bmp.extend_from_slice(b"BM");
++        bmp.extend_from_slice(&size.to_le_bytes());
++        bmp.extend_from_slice(&[0; 4]);
++        bmp.extend_from_slice(&54u32.to_le_bytes());
++        bmp.extend_from_slice(&40u32.to_le_bytes());
++        bmp.extend_from_slice(&(w as i32).to_le_bytes());
++        bmp.extend_from_slice(&(-(h as i32)).to_le_bytes());
++        bmp.extend_from_slice(&1u16.to_le_bytes());
++        bmp.extend_from_slice(&32u16.to_le_bytes());
++        bmp.extend_from_slice(&[0; 24]);
++        // Sobre um fundo cinza escuro, como se fosse o jogo atras.
++        for [r, g, b, a] in px {
++            let mix = |c: u8| ((u32::from(c) * u32::from(a) + 40 * (255 - u32::from(a))) / 255) as u8;
++            bmp.extend_from_slice(&[mix(b), mix(g), mix(r), 255]);
++        }
++        std::fs::write(out, bmp).expect("written");
++    }
++}
+diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
+index 4c46cc2..02586af 100644
+--- a/crates/larp-hle/src/settings/menu.rs
++++ b/crates/larp-hle/src/settings/menu.rs
+@@ -15,7 +15,7 @@ use larp_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
+ use crate::modules::gameinput::mnk;
+ use crate::vehicle::AutoCenterMode;
+ 
+-use super::{Pick, QUEUED, State, file, save_choice, state};
++use super::{Pick, QUEUED, State, file, pt, save_choice, state};
+ 
+ /// The menu's actions, as bits of what is held.
+ pub const UP: u32 = 1;
+@@ -42,6 +42,14 @@ pub(crate) struct BackPads {
+     pub ids: [u64; BACK_PADS],
+ }
+ 
++/// StivenLVDK (menu novo do Larp): a linha escolhida volta ao padrao (Espaco / X).
++/// Acima dos bits do VODKA (PAD_BACK e SCRIPT_BACK vao ate 0x8000).
++pub const RESET: u32 = 0x1_0000;
++/// StivenLVDK: pergunta se a aba toda volta ao padrao (F / Y).
++pub const RESET_ALL: u32 = 0x2_0000;
++/// StivenLVDK: troca entre o menu novo e o classico (M).
++pub const STYLE: u32 = 0x4_0000;
++
+ const DIRECTIONS: u32 = UP | DOWN | LEFT | RIGHT;
+ /// A direction held repeats after this, then this often.
+ const REPEAT_AFTER: Duration = Duration::from_millis(350);
+@@ -159,7 +167,55 @@ pub(super) struct Menu {
+     repeat: Option<(u32, Instant)>,
+     swallow: Option<CloseHold>,
+     /// A line for the next panel (status / feedback note).
+-    note: Option<String>,
++    pub(super) note: Option<String>,
++    /// StivenLVDK: the menu's own file (`menu_style.ini`: the style), as key
++    /// and value; `None` until read.
++    values: Option<std::collections::BTreeMap<String, String>>,
++    /// StivenLVDK: where the cursor is in the new look (`super::look`).
++    pub(super) look: super::look::Place,
++}
++
++/// The menu's own file as it stands: read once, then as changed.
++fn values(s: &State) -> std::collections::BTreeMap<String, String> {
++    s.menu.values.clone().unwrap_or_else(|| super::menu_values(&s.path))
++}
++
++/// A value of the menu's own file.
++pub(super) fn value(s: &State, key: &str) -> Option<String> {
++    match &s.menu.values {
++        Some(v) => v.get(key).cloned(),
++        None => super::menu_values(&s.path).remove(key),
++    }
++}
++
++/// A value of the menu's own file set (`None`: taken out) and the file written.
++pub(super) fn set_value(s: &mut State, key: &str, to: Option<&str>) {
++    let mut v = values(s);
++    match to {
++        Some(to) => v.insert(key.to_owned(), to.to_owned()),
++        None => v.remove(key),
++    };
++    let text: String = v.iter().map(|(k, x)| format!("{k} = {x}\n")).collect();
++    s.menu.values = Some(v);
++    let path = super::menu_path(&s.path);
++    let previous = std::fs::read_to_string(&path).ok();
++    if let Err(e) = super::save(&path, previous.as_deref(), &text) {
++        println!("settings       menu: menu file not written ({e})");
++    }
++}
++
++/// Whether the classic panel is shown: it is when the menu file asks for it
++/// (`style = classic`); the new look otherwise.
++pub(super) fn classic(s: &State) -> bool {
++    value(s, "style").as_deref() == Some("classic")
++}
++
++/// The other style, kept in its file.
++pub(super) fn switch_style(s: &mut State) {
++    let to = !classic(s);
++    s.menu.edit = None;
++    s.menu.look.choosing = None;
++    set_value(s, "style", Some(if to { "classic" } else { "new" }));
+ }
+ 
+ /// The options of settings page `page`, by index into the state's: not one given
+@@ -170,17 +226,17 @@ fn on_page(s: &State, page: usize) -> Vec<usize> {
+         .collect()
+ }
+ 
+-fn index(pick: Pick) -> usize {
++pub(super) fn index(pick: Pick) -> usize {
+     pick.map_or(0, |i| i + 1)
+ }
+ 
+-fn pick(index: usize) -> Pick {
++pub(super) fn pick(index: usize) -> Pick {
+     index.checked_sub(1)
+ }
+ 
+ /// Hide Native when the active profile, output or backend cannot use it.
+ /// Recheck on confirmation too, in case the backend changed while editing.
+-fn hidden(def: &larp_game::settings::Setting, index: usize) -> bool {
++pub(super) fn hidden(def: &larp_game::settings::Setting, index: usize) -> bool {
+     matches!(def.target, Target::UpscalerScale)
+         && pick(index).is_some_and(|i| def.choices[i].value == 1.0)
+         && !larp_gpu::dlss::native_available()
+@@ -283,25 +339,25 @@ fn poll(s: &mut State, held: u32, anything: bool, raw_vks: &[u8]) -> bool {
+             s.menu.rebind = None;
+             s.menu.repeat = None;
+             if vk == 0x1B /* Esc */ {
+-                s.menu.note = Some("Rebind cancelled.".to_owned());
++                s.menu.note = Some("Troca de tecla cancelada.".to_owned());
+             } else if vk == 0x2E /* Delete */ {
+                 s.menu.note = Some(match mnk::set_binding(meta.key, None) {
+                     Ok(path) => format!(
+-                        "Cleared {} (saved {}).",
++                        "{} apagado (salvo em {}).",
+                         meta.label,
+                         path.file_name().and_then(|n| n.to_str()).unwrap_or("bindings.ini")
+                     ),
+-                    Err(e) => format!("Cleared {}, could not save ({e}).", meta.label),
++                    Err(e) => format!("{} apagado, não deu para salvar ({e}).", meta.label),
+                 });
+             } else {
+                 let name = mnk::vk_name(vk);
+                 s.menu.note = Some(match mnk::set_binding(meta.key, Some(vk)) {
+                     Ok(path) => format!(
+-                        "Bound {} -> {name} ({}).",
++                        "{} -> {name} ({}).",
+                         meta.label,
+                         path.file_name().and_then(|n| n.to_str()).unwrap_or("bindings.ini")
+                     ),
+-                    Err(e) => format!("Could not bind {} -> {name} ({e}).", meta.label),
++                    Err(e) => format!("Não deu para ligar {} -> {name} ({e}).", meta.label),
+                 });
+             }
+             show(s);
+@@ -331,6 +387,11 @@ fn poll(s: &mut State, held: u32, anything: bool, raw_vks: &[u8]) -> bool {
+         }
+         return false;
+     }
++    if pressed & STYLE != 0 {
++        switch_style(s);
++        show(s);
++        return true;
++    }
+     let now = Instant::now();
+     let mut act = pressed;
+     match s.menu.repeat {
+@@ -356,7 +417,7 @@ fn poll(s: &mut State, held: u32, anything: bool, raw_vks: &[u8]) -> bool {
+     true
+ }
+ 
+-fn close(s: &mut State) {
++pub(super) fn close(s: &mut State) {
+     close_with(s, BACK_SOURCES);
+ }
+ 
+@@ -366,6 +427,7 @@ fn close_with(s: &mut State, sources: u32) {
+     mnk::set_capturing_rebind(false);
+     s.menu.open = false;
+     s.menu.edit = None;
++    s.menu.look.choosing = None;
+     s.menu.rebind = None;
+     s.menu.repeat = None;
+     s.menu.note = None;
+@@ -529,7 +591,7 @@ fn apply_control_choice(s: &mut State, row: ControlRow, idx: usize) {
+     };
+     s.menu.note = Some(match res {
+         Ok(msg) => msg,
+-        Err(e) => format!("Could not save bindings.ini ({e})."),
++        Err(e) => format!("Não deu para salvar o bindings.ini ({e})."),
+     });
+ }
+ 
+@@ -564,7 +626,7 @@ fn act_on_controls(s: &mut State, act: u32) {
+         s.menu.page = (s.menu.page + 1) % PAGE_COUNT;
+     } else if act & CONFIRM != 0 {
+         if !mnk::enabled() {
+-            s.menu.note = Some("Mouse & Keyboard inactive (check Enabled=1 or bindings.ini syntax).".to_owned());
++            s.menu.note = Some("Mouse e teclado inativos (confira Enabled=1 ou o bindings.ini).".to_owned());
+             return;
+         }
+         match row {
+@@ -575,10 +637,10 @@ fn act_on_controls(s: &mut State, act: u32) {
+             ControlRow::ResetDefaults => {
+                 s.menu.note = Some(match mnk::reset_defaults() {
+                     Ok(p) => format!(
+-                        "Reset controls to defaults ({}).",
++                        "Controles de volta ao padrão ({}).",
+                         p.file_name().and_then(|n| n.to_str()).unwrap_or("bindings.ini")
+                     ),
+-                    Err(e) => format!("Could not reset bindings.ini ({e})."),
++                    Err(e) => format!("Não deu para restaurar o bindings.ini ({e})."),
+                 });
+             }
+             _ => s.menu.edit = Some(control_current_idx(row)),
+@@ -599,6 +661,10 @@ fn act_on_controls(s: &mut State, act: u32) {
+ }
+ 
+ fn act_on(s: &mut State, act: u32) {
++    if !classic(s) {
++        super::look::act_on(s, act);
++        return;
++    }
+     let page = s.menu.page;
+     if page == CONTROLS_PAGE {
+         act_on_controls(s, act);
+@@ -641,7 +707,7 @@ fn act_on(s: &mut State, act: u32) {
+         match s.opts[o].def.env.filter(|_| s.opts[o].env.is_some()) {
+             Some(var) => {
+                 s.menu.note = Some(format!(
+-                    "Fixed by {var} in the environment: not changed here."
++                    "Fixado por {var} no ambiente: não muda aqui."
+                 ))
+             }
+             None => {
+@@ -672,7 +738,7 @@ fn act_on(s: &mut State, act: u32) {
+ 
+ /// The file's value of option `o` becomes `to`: written to the file at
+ /// once, and given to the title at once or at the next start.
+-fn change(s: &mut State, o: usize, to: Pick) {
++pub(super) fn change(s: &mut State, o: usize, to: Pick) {
+     let opt = &mut s.opts[o];
+     if opt.wanted == to {
+         return;
+@@ -685,7 +751,7 @@ fn change(s: &mut State, o: usize, to: Pick) {
+         if def.target == Target::FirstPersonFov {
+             super::ours(def.target, opt.written());
+         }
+-        s.menu.note = Some("Could not save settings.ini. Check file access and try again.".into());
++        s.menu.note = Some("Não deu para salvar o settings.ini. Confira o acesso ao arquivo e tente de novo.".into());
+         tracing::warn!(path = %s.path.display(), %e, "settings: menu choice not saved");
+         return;
+     }
+@@ -717,7 +783,7 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
+     let mut lines = vec![String::new()];
+     for word in text.split_whitespace() {
+         let line = lines.last_mut().expect("one line at least");
+-        if !line.is_empty() && line.len() + 1 + word.len() > width {
++        if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+             lines.push(word.to_owned());
+         } else {
+             if !line.is_empty() {
+@@ -743,23 +809,23 @@ fn rule() -> Row {
+ 
+ fn when_text(when: When) -> (&'static str, Tone) {
+     match when {
+-        When::Now => ("now", Tone::Now),
+-        When::Reset => ("now, resets", Tone::Now),
+-        When::Start(_) => ("next start", Tone::Later),
++        When::Now => ("agora", Tone::Now),
++        When::Reset => ("agora, recria", Tone::Now),
++        When::Start(_) => ("próx. início", Tone::Later),
+     }
+ }
+ 
+ fn title_bar(page: usize) -> Row {
+-    let mut title = vec![span(1, "Settings", Tone::Heading)];
+-    let mut column = 42;
+-    for (i, name) in ["Picture", "Untested", "Controls"].iter().enumerate() {
++    let mut title = vec![span(1, "Configurações", Tone::Heading)];
++    let mut column = 38;
++    for (i, name) in ["Imagem", "Não testado", "Controles"].iter().enumerate() {
+         let tone = if i == page { Tone::Value } else { Tone::Dim };
+         let text = if i == page {
+             format!("[{name}]")
+         } else {
+             format!(" {name} ")
+         };
+-        let width = text.len() as u16 + 1;
++        let width = text.chars().count() as u16 + 1;
+         title.push(span(column, text, tone));
+         column += width;
+     }
+@@ -769,79 +835,79 @@ fn title_bar(page: usize) -> Row {
+ fn control_row_view(r: ControlRow) -> (&'static str, String, &'static str, &'static str) {
+     match r {
+         ControlRow::AimSensitivity => (
+-            "Aim sensitivity",
++            "Sensibilidade da mira",
+             format!("{:.4}", mnk::aim_sensitivity()),
+-            "now",
+-            "1:1 native mouse sensitivity (rad/count). Hotkeys: [ / ] adjust live.",
++            "agora",
++            "Sensibilidade 1:1 do mouse (rad/contagem). Atalhos: [ e ] ajustam na hora.",
+         ),
+         ControlRow::StickSensitivity => (
+-            "Stick sensitivity",
++            "Sensibilidade do analógico",
+             format!("{:.3}", mnk::stick_sensitivity()),
+-            "now",
+-            "Mouse-to-right-stick speed (used on weapon wheel and Alt RightStickMouse).",
++            "agora",
++            "Velocidade do mouse como analógico direito (roda de armas e Alt RightStickMouse).",
+         ),
+         ControlRow::InvertY => (
+-            "Invert Y",
++            "Inverter Y",
+             if mnk::invert_y() { "on" } else { "off" }.to_owned(),
+-            "now",
+-            "Invert vertical 1:1 mouse aiming.",
++            "agora",
++            "Inverte o eixo vertical da mira 1:1 do mouse.",
+         ),
+         ControlRow::SprintMode => (
+-            "Sprint mode",
++            "Modo de corrida",
+             mnk::sprint_mode().as_str().to_owned(),
+-            "now",
+-            "Optional Auto-Sprint mode: tap (auto-tap A), holda (hold A), click/hold (LS for Standard FPS).",
++            "agora",
++            "Corrida automática opcional: tap (toca A sozinho), holda (segura A), click/hold (LS no FPS padrão).",
+         ),
+         ControlRow::KeyboardDriving => (
+-            "Keyboard driving",
++            "Dirigir no teclado",
+             if mnk::keyboard_driving_setting() { "on" } else { "off" }.to_owned(),
+-            "now",
+-            "W/S gas/brake or throttle, Shift/Ctrl lean or pitch, Space handbrake/boat jump, Q/E yaw, G gear. F5 toggles.",
++            "agora",
++            "W/S acelera/freia, Shift/Ctrl inclina, Espaço freio de mão/pulo do barco, Q/E guinada, G trem de pouso. F5 alterna.",
+         ),
+         ControlRow::VehicleAutoCenter => (
+-            "Vehicle auto-center",
++            "Câmera do veículo centraliza",
+             match mnk::vehicle_auto_center_mode() {
+                 AutoCenterMode::Off => "off",
+                 AutoCenterMode::Auto => "auto (1.5s)",
+                 AutoCenterMode::On => "on",
+             }
+             .to_owned(),
+-            if crate::vehicle::auto_center_hook_active() { "now" } else { "next start" },
+-            "Vehicle follow camera: auto (1.5s mouse hold), off (never), or on (stock). F8 cycles live.",
++            if crate::vehicle::auto_center_hook_active() { "agora" } else { "próx. início" },
++            "Câmera que segue o veículo: auto (1,5s sem mexer o mouse), desligado (nunca) ou ligado (original). F8 troca.",
+         ),
+         ControlRow::NativeActions => (
+-            "Native PC actions",
++            "Ações nativas de PC",
+             if mnk::native_actions_enabled() { "on" } else { "off" }.to_owned(),
+-            "now",
+-            "Direct PC native controls: wheel weapon switch, H headlights, G quick-throw, X shoulder, Ctrl dive, RMB car aim.",
++            "agora",
++            "Controles de PC: rodinha troca arma, H farol, G arremesso, X ombro, Ctrl mergulho, botão direito mira no carro.",
+         ),
+         ControlRow::WheelWeaponSwitch => (
+-            "Wheel weapon switch",
++            "Rodinha troca arma",
+             if mnk::wheel_weapon_switch_enabled() { "on" } else { "off" }.to_owned(),
+-            "now",
+-            "Scroll wheel cycles weapons on foot and items inside Weapon Wheel (Map zoom and Menus unaffected).",
++            "agora",
++            "A rodinha do mouse troca as armas a pé e os itens da roda de armas (zoom do mapa e menus não mudam).",
+         ),
+         ControlRow::AutoPadLayout => (
+-            "Automatic controller layout",
++            "Layout automático do controle",
+             if mnk::auto_pad_layout_enabled() { "on" } else { "off" }.to_owned(),
+-            "now",
+-            "Adapt on-foot keys to the controller layout. Turn off to send the buttons you mapped.",
++            "agora",
++            "Adapta as teclas a pé ao layout do controle. Desligue para enviar exatamente os botões que você mapeou.",
+         ),
+         ControlRow::PromptStyle => (
+-            "Button prompts",
++            "Ícones de botões",
+             mnk::prompt_mode().as_str().to_owned(),
+-            "next start",
+-            "On-screen icon style: auto (PC key caps with bindings.ini), keys, xbox, or playstation.",
++            "próx. início",
++            "Estilo dos ícones na tela: auto (teclas do PC pelo bindings.ini), keys, xbox ou playstation.",
+         ),
+         ControlRow::Bind(i) => {
+             let m = mnk::CONTROLS[i];
+-            (m.label, mnk::format_binding(m.key), "rebind", m.about)
++            (m.label, mnk::format_binding(m.key), "trocar", m.about)
+         }
+         ControlRow::ResetDefaults => (
+-            "Reset controls to defaults",
+-            "press Enter".to_owned(),
+-            "now",
+-            "Restore all default Mouse & Keyboard settings and bindings in bindings.ini.",
++            "Restaurar controles padrão",
++            "aperte Enter".to_owned(),
++            "agora",
++            "Volta todas as opções e teclas de mouse e teclado ao padrão no bindings.ini.",
+         ),
+     }
+ }
+@@ -855,7 +921,7 @@ fn show_controls(s: &State) {
+     rows.push(row(
+         Band::Plain,
+         vec![
+-            span(1, "Live Mouse & Keyboard (set in-game Controls preset to Classic).", Tone::Dim),
++            span(1, "Mouse e teclado ao vivo (no jogo, use o preset de controle Clássico).", Tone::Dim),
+             span(WHEN_AT + 6, format!("{}/{}", at + 1, list.len()), Tone::Dim),
+         ],
+     ));
+@@ -869,17 +935,18 @@ fn show_controls(s: &State) {
+         let selected = top + slot == at;
+         let (label, value, when, _) = control_row_view(item);
+         let label_tone = if selected { Tone::Heading } else { Tone::Text };
++        let value = pt::shown(value);
+         let when_tone = match when {
+-            "next start" => Tone::Later,
+-            "rebind" => Tone::Dim,
++            "próx. início" => Tone::Later,
++            "trocar" => Tone::Dim,
+             _ => Tone::Now,
+         };
+         let mut spans = vec![span(LABEL_AT, label, label_tone)];
+         if selected && s.menu.rebind.is_some() {
+-            spans.push(span(VALUE_AT, "[ Press key... ]", Tone::Later));
+-            spans.push(span(WHEN_AT, "listening", Tone::Later));
++            spans.push(span(VALUE_AT, "[ Aperte a tecla... ]", Tone::Later));
++            spans.push(span(WHEN_AT, "ouvindo", Tone::Later));
+         } else if let Some(e) = s.menu.edit.filter(|_| selected) {
+-            spans.push(span(VALUE_AT, format!("< {} >", control_choice_text(item, e)), Tone::Value));
++            spans.push(span(VALUE_AT, format!("< {} >", pt::shown(control_choice_text(item, e))), Tone::Value));
+             spans.push(span(WHEN_AT, when, when_tone));
+         } else {
+             spans.push(span(VALUE_AT, value, Tone::Value));
+@@ -897,11 +964,11 @@ fn show_controls(s: &State) {
+     }
+ 
+     let effect_text = if s.menu.rebind.is_some() {
+-        "Press any keyboard key or Mouse1..Mouse5 to bind. Esc cancels; Delete clears.".to_owned()
++        "Aperte uma tecla ou Mouse1..Mouse5 para ligar. Esc cancela; Delete apaga.".to_owned()
+     } else if let Some(ControlRow::Bind(i)) = list.get(at).copied() {
+-        format!("Default: {}. Applies immediately and saves to bindings.ini.", mnk::CONTROLS[i].default_text)
++        format!("Padrão: {}. Vale na hora e salva no bindings.ini.", mnk::CONTROLS[i].default_text)
+     } else {
+-        "Applies immediately and saves to bindings.ini. Hotkeys: F5 on-foot, F6 cursor, F8 auto-center, [/] sens.".to_owned()
++        "Vale na hora e salva no bindings.ini. Atalhos: F5 a pé, F6 cursor, F8 centralizar, [/] sensibilidade.".to_owned()
+     };
+     let mut effect = wrap(&effect_text, (COLUMNS - 2) as usize);
+     effect.resize(EFFECT_ROWS, String::new());
+@@ -913,8 +980,8 @@ fn show_controls(s: &State) {
+     }
+ 
+     let status = s.menu.note.clone().unwrap_or_else(|| match mnk::bindings_path() {
+-        Some(p) => format!("File: {}", p.display()),
+-        None => "Inactive: Mouse & Keyboard disabled (LARP_MNK=0, Enabled=0, or invalid bindings.ini).".to_owned(),
++        Some(p) => format!("Arquivo: {}", p.display()),
++        None => "Inativo: mouse e teclado desligados (LARP_MNK=0, Enabled=0 ou bindings.ini inválido).".to_owned(),
+     });
+     let max_status = (COLUMNS - 2) as usize;
+     let status = if status.chars().count() > max_status {
+@@ -933,18 +1000,29 @@ fn show_controls(s: &State) {
+     rows.push(row(Band::Plain, vec![span(1, status, Tone::Later)]));
+     rows.push(rule());
+     let hints = if s.menu.rebind.is_some() {
+-        "Press key or Mouse1-5   Esc cancel   Delete clear"
++        "Aperte tecla ou Mouse1-5   Esc cancela   Delete apaga"
+     } else if s.menu.edit.is_some() {
+-        "Left/Right choose   A/Enter set   B/Esc cancel"
++        "Esq/Dir escolhe   A/Enter confirma   B/Esc cancela"
+     } else {
+-        "Up/Down move  Left/Right tab  Enter edit/rebind  Esc close  F10 hide"
++        "Cima/Baixo move  Esq/Dir aba  Enter edita/troca  Esc fecha  F10 esconde"
+     };
+     rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
+     overlay::show(Panel { columns: COLUMNS, rows });
+ }
+ 
+-/// The panel for the menu as it stands, shown from the next present.
++/// The menu as it stands, shown from the next present: the new look, or the
++/// classic panel if it is chosen or the new look cannot be painted.
+ fn show(s: &mut State) {
++    if !classic(s) && super::look::show(s) {
++        // The classic panel's slider is not on screen.
++        s.menu.slider = None;
++        return;
++    }
++    show_classic(s);
++}
++
++/// The classic panel for the menu as it stands.
++fn show_classic(s: &mut State) {
+     let page = s.menu.page;
+     let mut previous = s.menu.slider.take();
+     if page == CONTROLS_PAGE {
+@@ -957,8 +1035,8 @@ fn show(s: &mut State) {
+     let mut rows = Vec::new();
+     rows.push(title_bar(page));
+     let about_page = match PAGES[page] {
+-        Page::Picture => "Read in the title's code.",
+-        Page::Untested => "Read by the title; their effect on this host is not known.",
++        Page::Picture => "Lidas no código do jogo.",
++        Page::Untested => "Lidas pelo jogo; o efeito delas aqui não é conhecido.",
+     };
+     rows.push(row(
+         Band::Plain,
+@@ -984,23 +1062,23 @@ fn show(s: &mut State) {
+             continue;
+         }
+         let label_tone = if selected { Tone::Heading } else { Tone::Text };
+-        let mut spans = vec![span(LABEL_AT, opt.def.label, label_tone)];
++        let mut spans = vec![span(LABEL_AT, pt::label(opt.def.key, opt.def.label), label_tone)];
+         match (&opt.env, s.menu.edit.filter(|_| selected)) {
+             (Some((text, _)), _) => {
+                 spans.push(span(VALUE_AT, text.clone(), Tone::Fixed));
+-                spans.push(span(WHEN_AT, "environment", Tone::Fixed));
++                spans.push(span(WHEN_AT, "ambiente", Tone::Fixed));
+             }
+             (None, Some(e)) => {
+                 spans.push(span(
+                     VALUE_AT,
+-                    format!("< {} >", opt.text(pick(e))),
++                    format!("< {} >", pt::shown(opt.text(pick(e)))),
+                     Tone::Value,
+                 ));
+                 let (w, t) = when_text(opt.when(s.live));
+                 spans.push(span(WHEN_AT, w, t));
+             }
+             (None, None) => {
+-                spans.push(span(VALUE_AT, opt.text(opt.wanted), Tone::Value));
++                spans.push(span(VALUE_AT, pt::shown(opt.text(opt.wanted)), Tone::Value));
+                 let (w, t) = when_text(opt.when(s.live));
+                 spans.push(span(WHEN_AT, w, t));
+             }
+@@ -1016,7 +1094,7 @@ fn show(s: &mut State) {
+     }
+     rows.push(rule());
+     let selected = list.get(at).map(|&o| &s.opts[o]);
+-    let mut about = selected.map_or_else(Vec::new, |o| wrap(o.def.about, (COLUMNS - 2) as usize));
++    let mut about = selected.map_or_else(Vec::new, |o| wrap(pt::about(o.def.key, o.def.about), (COLUMNS - 2) as usize));
+     about.resize(ABOUT_ROWS, String::new());
+     for line in about.into_iter().take(ABOUT_ROWS) {
+         rows.push(row(Band::Plain, vec![span(1, line, Tone::Text)]));
+@@ -1024,7 +1102,7 @@ fn show(s: &mut State) {
+     let (effect, effect_tone, state_line) = match selected {
+         Some(o) => match (&o.env, o.def.env) {
+             (Some((text, _)), Some(var)) => (
+-                format!("Fixed by {var}={text} in the environment; the file's value is not used."),
++                format!("Fixado por {var}={text} no ambiente; o valor do arquivo não é usado."),
+                 Tone::Fixed,
+                 if o.def.target == Target::UpscalerScale {
+                     super::ours_status(o.def.target)
+@@ -1040,9 +1118,9 @@ fn show(s: &mut State) {
+                     Tone::Later
+                 };
+                 let running = if o.wanted != o.running && !matches!(when, When::Now | When::Reset) {
+-                    format!("This run: {}.", o.text(o.running))
++                    format!("Nesta sessão: {}.", pt::shown(o.text(o.running)))
+                 } else {
+-                    super::ours_status(o.def.target)
++                    pt::status(super::ours_status(o.def.target))
+                 };
+                 (file::when(when), tone, running)
+             }
+@@ -1062,18 +1140,18 @@ fn show(s: &mut State) {
+             Band::Plain,
+             vec![span(
+                 1,
+-                "No hooks for this build: the title's settings are not changed.",
++                "Sem ganchos para esta versão: as opções do jogo não mudam.",
+                 Tone::Fixed,
+             )],
+         );
+     }
+     rows.push(rule());
+     let hints = if s.menu.edit.is_some() && selected.is_some_and(|o| o.def.target == Target::FirstPersonFov) {
+-        "Left/Right adjust   Down reset   A/Enter save   B/Esc cancel"
++        "Esq/Dir ajusta   Baixo padrão   A/Enter salva   B/Esc cancela"
+     } else if s.menu.edit.is_some() {
+-        "Left/Right choose   A/Enter set   B/Esc cancel"
++        "Esq/Dir escolhe   A/Enter confirma   B/Esc cancela"
+     } else {
+-        "Up/Down move   Left/Right page   A/Enter change   B/Esc close   F10 hide"
++        "Cima/Baixo move   Esq/Dir página   A/Enter muda   B/Esc fecha   M menu novo"
+     };
+     rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
+     overlay::show(Panel {
+@@ -1091,7 +1169,7 @@ mod tests {
+             path: Default::default(),
+             file: file::File::parse(""),
+             opts: Vec::new(),
+-            menu: Menu { open: true, ..Menu::default() },
++            menu: Menu { open: true, values: Some([("style".to_owned(), "classic".to_owned())].into()), ..Menu::default() },
+             manager: None,
+             live: false,
+             applied: false,
+@@ -1273,7 +1351,7 @@ mod tests {
+             assert!(poll(&mut s, CONFIRM, true, &[0x0d]));
+             assert!(poll(&mut s, confirm | BACK, true, &[0x1b]));
+             assert!(s.menu.open && s.menu.rebind.is_none());
+-            assert_eq!(s.menu.note.as_deref(), Some("Rebind cancelled."));
++            assert_eq!(s.menu.note.as_deref(), Some("Troca de tecla cancelada."));
+             assert!(poll(&mut s, BACK, true, &[0x1b, b'K']));
+             assert!(s.menu.open && s.menu.rebind.is_none());
+         }
+@@ -1339,7 +1417,7 @@ mod tests {
+             assert!(poll(&mut s, BACK, true, &[b'W', b'K', 0x1b]));
+             assert!(s.menu.open && s.menu.rebind.is_none());
+             // A save attempt, including a failed one, reports a different note.
+-            assert_eq!(s.menu.note.as_deref(), Some("Rebind cancelled."));
++            assert_eq!(s.menu.note.as_deref(), Some("Troca de tecla cancelada."));
+             assert_eq!(mnk::take_rebind_mouse_vk(), None);
+             assert!(poll(&mut s, BACK, true, &[b'W', b'K', 0x1b]));
+             assert!(s.menu.open);
+@@ -1354,7 +1432,7 @@ mod tests {
+             assert!(!rb.wait_release);
+             assert_eq!(rb.next_key(b"K"), Some(b'K'));
+             assert!(poll(&mut s, BACK, true, &[0x1b]));
+-            assert_eq!(s.menu.note.as_deref(), Some("Rebind cancelled."));
++            assert_eq!(s.menu.note.as_deref(), Some("Troca de tecla cancelada."));
+         }
+     }
+ 
+@@ -1414,6 +1492,8 @@ mod tests {
+         std::fs::create_dir(&root).unwrap();
+         let path = root.join("settings.ini");
+         std::fs::write(&path, "[untested]\nreflection_quality = default\n").unwrap();
++        // StivenLVDK: the classic panel, whose cursor the test moves.
++        std::fs::write(root.join("menu_style.ini"), "style = classic\n").unwrap();
+         let apply = |title: i32| {
+             let mut block = [0u8; BLOCK_SIZE];
+             block[0x4c4..0x4c8].copy_from_slice(&title.to_le_bytes());
+@@ -1444,7 +1524,7 @@ mod tests {
+                 }
+                 act_on(s, CONFIRM);
+                 let opt = &s.opts[rows[row]];
+-                assert_eq!(when_text(opt.when(s.live)).0, "next start");
++                assert_eq!(when_text(opt.when(s.live)).0, "próx. início");
+                 assert_ne!(opt.wanted, opt.running);
+                 assert_eq!(opt.queued, None);
+                 assert!(!QUEUED.load(Ordering::Acquire));
+@@ -1468,6 +1548,7 @@ mod tests {
+             assert_eq!(s.opts[i].queued, Some(Some(1)));
+             assert!(QUEUED.swap(false, Ordering::AcqRel));
+         }
++        std::fs::remove_file(root.join("menu_style.ini")).unwrap();
+         std::fs::remove_file(path).unwrap();
+         std::fs::remove_dir(root).unwrap();
+     }
+diff --git a/crates/larp-hle/src/settings/menu/fov.rs b/crates/larp-hle/src/settings/menu/fov.rs
+index 6921c13..3b42265 100644
+--- a/crates/larp-hle/src/settings/menu/fov.rs
++++ b/crates/larp-hle/src/settings/menu/fov.rs
+@@ -14,7 +14,7 @@ use crate::settings::{Opt, RUN_OUTPUT, ours};
+ 
+ const START: u16 = VALUE_AT;
+ const END: u16 = WHEN_AT - 3;
+-const RESET: &str = "[Reset]";
++const RESET: &str = "[Padrao]";
+ 
+ pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
+     let value = edit.map_or(opt.wanted, pick);
+@@ -30,10 +30,10 @@ pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
+         spans: vec![
+             span(
+                 LABEL_AT,
+-                opt.def.label,
++                crate::settings::pt::label(opt.def.key, opt.def.label),
+                 if selected { Tone::Heading } else { Tone::Text },
+             ),
+-            span(21, opt.text(value), Tone::Value),
++            span(21 + 9, crate::settings::pt::shown(opt.text(value)), Tone::Value),
+             span(
+                 WHEN_AT,
+                 RESET,
+@@ -43,7 +43,7 @@ pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
+                     Tone::Dim
+                 },
+             ),
+-            span(WHEN_AT + 10, "now", Tone::Now),
++            span(WHEN_AT + 10, "agora", Tone::Now),
+         ],
+     }
+ }
+@@ -215,6 +215,7 @@ mod tests {
+             }],
+             menu: Menu {
+                 open: true,
++                values: Some([("style".to_owned(), "classic".to_owned())].into()),
+                 ..Menu::default()
+             },
+             manager: None,
+@@ -233,7 +234,7 @@ mod tests {
+             act_on(&mut s, RIGHT);
+             assert_eq!(first_person_fov(), Some(92.0));
+             act_on(&mut s, CONFIRM);
+-            assert!(s.menu.note.as_deref().unwrap().contains("Could not save"));
++            assert!(s.menu.note.as_deref().unwrap().contains("Não deu para salvar"));
+             assert_eq!(s.opts[0].wanted, saved);
+             assert_eq!(s.opts[0].running, saved);
+             assert_eq!(first_person_fov(), Some(91.0));
+diff --git a/crates/larp-hle/src/settings/pt.rs b/crates/larp-hle/src/settings/pt.rs
+new file mode 100644
+index 0000000..44b74b2
+--- /dev/null
++++ b/crates/larp-hle/src/settings/pt.rs
+@@ -0,0 +1,276 @@
++//! StivenLarp: the F10 menu in Portuguese (Brazil). Only what is shown is
++//! translated: the keys, the values written to settings.ini and every
++//! behaviour stay the same. A text with no translation here is shown as it is.
++
++/// The option's name in the menu (under 32 characters, before the value's column).
++pub(super) fn label(key: &str, en: &'static str) -> &'static str {
++    match key {
++        "resolution" => "Resolução",
++        "display_mode" => "Modo de janela",
++        "hdr" => "HDR10",
++        "frame_rate" => "Limite de FPS",
++        "upscaler" => "Upscaler",
++        "upscaler_mode" => "Modo do upscaler",
++        "upscaler_sharpening" => "Nitidez do upscaler",
++        "upscaler_sharpener" => "Filtro de nitidez do DLSS",
++        "ray_reconstruction" => "Ray Reconstruction",
++        "frame_generation" => "Geração de quadros",
++        "frame_generator" => "Gerador de quadros",
++        "reflex" => "NVIDIA Reflex",
++        "texture_detail" => "Detalhe das texturas",
++        "depth_of_field" => "Profundidade de campo",
++        "first_person" => "Primeira pessoa",
++        "first_person_fov" => "Campo de visão em 1ª pessoa",
++        "panel_scale" => "Tamanho do painel F9",
++        "vignette" => "Vinheta",
++        "aim_vignette" => "Vinheta de mira e velocidade",
++        "dark_edges" => "Bordas escuras da tela",
++        "heat_haze" => "Distorção do calor",
++        "draw_scale" => "Distância de desenho",
++        "crowd_density" => "Densidade de pedestres",
++        "traffic_density" => "Densidade do trânsito",
++        "scaling_mode" => "Escala de render (do jogo)",
++        "taa" => "Anti-aliasing temporal",
++        "motion_blur" => "Desfoque de movimento",
++        "motion_blur_limit" => "Limite do desfoque",
++        "motion_blur_scale" => "Força do desfoque",
++        "gamma" => "Gama",
++        "sync_interval" => "Intervalo de sincronia",
++        "desired_fps" => "FPS desejado",
++        "directional_shadow_quality" => "Qualidade da sombra do sol",
++        "global_illumination_quality" => "Qualidade da ilum. global",
++        "graphics_quality_preset" => "Preset gráfico",
++        "lighting_quality" => "Qualidade da iluminação",
++        "local_shadow_quality" => "Qualidade das sombras locais",
++        "mirror_quality" => "Qualidade dos espelhos",
++        "particle_quality" => "Qualidade das partículas",
++        "reflection_quality" => "Qualidade dos reflexos",
++        "subsurface_scatter_quality" => "Dispersão subsuperficial",
++        "tessellation" => "Tesselação",
++        "texture_quality" => "Qualidade das texturas",
++        "volumetrics_quality" => "Qualidade dos volumétricos",
++        "water_quality" => "Qualidade da água",
++        "async_compute_enabled" => "Computação assíncrona",
++        "alpha_transmission" => "Luz por superfícies finas",
++        "bvh_quality" => "Qualidade da estrutura RT",
++        "damage_models_enabled" => "Modelos de dano",
++        "decal_quality" => "Qualidade dos decalques",
++        "decoration_resolution_shift" => "Redução textura decoração",
++        "deepsurface_quality" => "Qualidade superfície funda",
++        "directional_screen_space_shadow_quality" => "Sombras do sol em tela",
++        "fur_display_quality" => "Qualidade do pelo",
++        "grass_lod" => "Distância do detalhe grama",
++        "hair_gpu_memory_budget" => "Memória para cabelo",
++        "hair_simulation_quality" => "Simulação do cabelo",
++        "lod_scale" => "Distância do detalhe objetos",
++        "tex_lod_scale_global" => "Dist. textura, todas",
++        "tex_lod_scale_mat_high" => "Dist. textura, mat. alto",
++        "tex_lod_scale_mat_med" => "Dist. textura, mat. médio",
++        "tex_lod_scale_mat_low" => "Dist. textura, mat. baixo",
++        "tex_lod_scale_buildings" => "Dist. textura, prédios",
++        "tex_lod_scale_objects" => "Dist. textura, objetos",
++        "tex_lod_scale_hd" => "Dist. textura, modelos HD",
++        "tex_lod_scale_orphan_hd" => "Dist. textura, HD soltos",
++        "tex_lod_scale_lod" => "Dist. textura, distantes",
++        "tex_lod_scale_slod1" => "Dist. textura, longe 1",
++        "tex_lod_scale_slod2" => "Dist. textura, longe 2",
++        "tex_lod_scale_slod3" => "Dist. textura, longe 3",
++        "tex_lod_scale_slod4" => "Dist. textura, longe 4",
++        "small_cull_threshold" => "Corte de objetos pequenos",
++        "max_tex_upgrades_per_frame" => "Melhorias textura/quadro",
++        "texture_streaming_quality" => "Qualidade do streaming",
++        "lens_flares_screen_res_div_exponent" => "Resolução do lens flare",
++        "ped_max_texture_quality" => "Limite textura pessoas",
++        "ped_prop_max_texture_quality" => "Limite textura acessórios",
++        "pom_quality" => "Qualidade do parallax",
++        "rt_directional_shadows" => "Sombras RT do sol",
++        "rt_local_shadows" => "Sombras RT locais",
++        "rt_lod_light_shadows" => "Sombras RT luzes distantes",
++        "rt_dynamic_shadows" => "Sombras RT em movimento",
++        "shadow_alpha_shadow_quality" => "Sombras transparentes",
++        "shadow_alpha_tinted_shadows" => "Sombras coloridas",
++        "shadow_grass_shadows" => "Sombras da grama",
++        "shadow_long_shadows" => "Sombras longas",
++        "shadow_particle_shadows" => "Sombras das partículas",
++        "shadow_soft_shadows" => "Sombras suaves",
++        "sharpen_intensity" => "Nitidez (avançado)",
++        "ssro_sample_count" => "Amostras em tela (SSR/AO)",
++        "transfer_queues_enabled" => "Filas de transferência",
++        "tree_quality" => "Qualidade das árvores",
++        "tree_tessellation_enabled" => "Tesselação das árvores",
++        "imposter_quality" => "Qualidade dos impostores",
++        "vehicle_lod_bias" => "Detalhe dos veículos",
++        "vehicle_max_texture_quality" => "Limite textura veículos",
++        "vehicle_hd_count" => "Veículos em HD",
++        "volumetrics_lighting_quality" => "Luz volumétrica",
++        "volumetrics_raymarch_resolution_unclamped" => "Volumétricos em res. total",
++        "water_lighting_quality" => "Iluminação da água",
++        "water_reflection_res_x" => "Reflexo da água (largura)",
++        "water_reflection_res_y" => "Reflexo da água (altura)",
++        "water_reflection_ssr" => "Reflexo em tela na água",
++        "water_simulation_quality" => "Simulação da água",
++        "water_surface_wave_sim_quality" => "Simulação das ondas",
++        "water_tessellation_quality" => "Tesselação da água",
++        "weapon_max_texture_quality" => "Limite textura armas",
++        "world_height_shadow_quality" => "Sombras do relevo",
++        "map_msaa" => "Antisserrilhado do mapa",
++        "vrs_enabled" => "Sombreamento variável (VRS)",
++        "timecycle_quality" => "Qualidade do ciclo do dia",
++        "manual_mip_bias" => "Ajuste de mip manual",
++        _ => en,
++    }
++}
++
++/// The option's help, two lines of the panel at most (about 145 characters).
++pub(super) fn about(key: &str, en: &'static str) -> &'static str {
++    match key {
++        "resolution" => "Tamanho da imagem do jogo. 2K e 4K são mais nítidos e bem mais pesados: com 8 GB de memória de vídeo ou menos, prefira 1080p.",
++        "display_mode" => "Sem bordas: ocupa o monitor todo, Alt+Tab instantâneo (padrão). Janela: janela comum com moldura. Alt+Enter alterna.",
++        "hdr" => "Saída HDR10 (BT.2020 PQ). Precisa do HDR do Windows ligado no monitor; senão volta para SDR.",
++        "frame_rate" => "Quadros por segundo que o jogo busca: o intervalo de quadro pedido e o menor passo do relógio do jogo.",
++        "upscaler" => "Quem faz o upscale: NVIDIA DLSS ou AMD FSR, no lugar do upscaler do próprio jogo (TAAU).",
++        "upscaler_mode" => "Tamanho de render: nativo 1.0 (DLAA), ultra qualidade 0.77, qualidade 0.667, equilibrado 0.58, desempenho 0.5, ultra desempenho 0.333.",
++        "upscaler_sharpening" => "Força da nitidez na imagem com upscale (desligado a 1.0): RCAS ou CAS da AMD no DLSS, o RCAS do próprio FSR no FSR.",
++        "upscaler_sharpener" => "Filtro de nitidez usado com o DLSS: AMD RCAS (anti-halo e menos ruído, padrão) ou AMD CAS (microcontraste). Troca na hora.",
++        "ray_reconstruction" => "Usa o DLSS para tirar o ruído dos reflexos e sombras com ray tracing. Precisa do nvngx_dlssd.dll.",
++        "frame_generation" => "Imagens geradas entre os quadros do jogo: de 2x a 6x no StivenLarp (FSR é 2x). Precisa do upscale DLSS, FSR ou XeSS.",
++        "frame_generator" => "Quem gera as imagens: NVIDIA DLSS (Streamline; RTX 40/50 ou MFG Super Motion), AMD FSR (2x em qualquer placa) ou Intel XeSS.",
++        "reflex" => "O driver começa cada quadro o mais tarde possível, então o controle responde antes. Boost também segura o clock máximo. Placas NVIDIA.",
++        "texture_detail" => "Texturas um ou dois níveis mais leves: cada nível tira cerca de 3/4 da memória das texturas próximas. Para placa com VRAM cheia (F9).",
++        "depth_of_field" => "Experimental. Desligado: sem o desfoque de profundidade, tudo fica em foco.",
++        "first_person" => "Muda para a visão do personagem a pé e dirigindo. O F7 também alterna. Só na versão 1.0.2.1 do jogo.",
++        "first_person_fov" => "Campo de visão horizontal em primeira pessoa, de 70 a 120 graus (medido em 16:9). O zoom da mira continua. Só na versão 1.0.2.1.",
++        "panel_scale" => "Tamanho do painel de desempenho (F9), de 75% a 200%.",
++        "vignette" => "Experimental. Desligado: os cantos da imagem não escurecem (o passe final fica um pouco mais lento).",
++        "aim_vignette" => "Experimental, só na versão 1.0.2.1. Desligado: sem vinheta escura ao mirar ou correr; a exposição também não muda.",
++        "dark_edges" => "Experimental, parcial: se aparecerem blocos quadrados, ligue de novo. Desligado: topo, base e laterais não escurecem.",
++        "heat_haze" => "Experimental. Desligado: tira a distorção do calor, mantendo o céu e a atmosfera.",
++        "draw_scale" => "Escala a distância de detalhe de objetos e grama; abaixo de 100% corta objetos pequenos para aliviar a CPU, na hora.",
++        "crowd_density" => "Escala a quantidade de pedestres (0% a 150%), na hora, para aliviar a CPU (IA e desenho). Versão 1.0.2.1.",
++        "traffic_density" => "Escala a quantidade de veículos na rua e estacionados (0% a 150%), na hora, para aliviar a CPU. Versão 1.0.2.1.",
++        "scaling_mode" => "O tamanho de render do próprio jogo, como parte da saída; com DLSS ou FSR ligado, vale o tamanho deles.",
++        "taa" => "O anti-aliasing temporal do jogo: 0 desliga, acima de 0 liga (1 é o padrão do jogo).",
++        "motion_blur" => "O desfoque de movimento do jogo.",
++        "motion_blur_limit" => "O maior desfoque, o limite do comprimento do desfoque de movimento (o padrão do jogo é 16).",
++        "motion_blur_scale" => "Força do desfoque de movimento, um fator no seu comprimento (o padrão do jogo é 1).",
++        "gamma" => "O gama da imagem, 2.4 no padrão do jogo, 15 (gama x 0.0533 + 1.6).",
++        "sync_interval" => "Atualizações da tela por quadro; só define o FPS quando o limite de FPS está em 0.",
++        "desired_fps" => "Um FPS que o jogo guarda ao lado do limite; nada que o leia foi achado.",
++        "graphics_quality_preset" => "O número do preset gráfico do jogo; nada que o leia foi achado.",
++        "texture_quality" => "Qualidade das texturas; nada que a leia foi achado.",
++        "async_compute_enabled" => "Deixa o jogo usar a fila de computação assíncrona.",
++        "decoration_resolution_shift" => "Resolução das texturas de decoração, reduzida em potências de dois.",
++        "small_cull_threshold" => "Tamanho abaixo do qual objetos pequenos não são desenhados.",
++        "max_tex_upgrades_per_frame" => "Máximo de melhorias de textura que o streaming faz por quadro.",
++        "lens_flares_screen_res_div_exponent" => "Resolução do lens flare, como divisão da tela em potências de dois.",
++        "rt_directional_shadows" => "Sombras do sol com ray tracing.",
++        "rt_local_shadows" => "Sombras das luzes locais com ray tracing.",
++        "rt_lod_light_shadows" => "Sombras das luzes distantes com ray tracing.",
++        "rt_dynamic_shadows" => "Sombras de objetos em movimento com ray tracing.",
++        "shadow_long_shadows" => "Sombras longas.",
++        "shadow_alpha_tinted_shadows" => "Sombras coloridas de superfícies transparentes.",
++        "damage_models_enabled" => "Modelos de dano dos veículos e objetos.",
++        "shadow_grass_shadows" => "Qualidade das sombras da grama.",
++        "shadow_particle_shadows" => "Sombras das partículas.",
++        "shadow_soft_shadows" => "Sombras com bordas suaves.",
++        "sharpen_intensity" => "Uma segunda força de nitidez, da parte avançada; nada que a leia foi achado.",
++        "ssro_sample_count" => "Amostras do reflexo e da oclusão em tela.",
++        "transfer_queues_enabled" => "Deixa o jogo usar as filas de transferência.",
++        "tree_tessellation_enabled" => "Tesselação das árvores.",
++        "vehicle_lod_bias" => "Ajuste do nível de detalhe dos veículos.",
++        "vehicle_hd_count" => "Quantos veículos ficam com o modelo HD.",
++        "volumetrics_raymarch_resolution_unclamped" => "Efeitos volumétricos calculados em resolução total, sem limite.",
++        "water_reflection_res_x" => "Largura do reflexo da água.",
++        "water_reflection_res_y" => "Altura do reflexo da água.",
++        "water_reflection_ssr" => "Reflexos em tela na água.",
++        "map_msaa" => "Antisserrilhado (multisampling) do mapa.",
++        "vrs_enabled" => "Sombreamento de taxa variável (VRS).",
++        "manual_mip_bias" => "Ajuste manual do nível de mip das texturas.",
++        _ if key.starts_with("tex_lod_scale") => "Escala da distância do detalhe das texturas deste grupo.",
++        _ if key.ends_with("_lod") || key == "lod_scale" => "Escala da distância do detalhe.",
++        _ if key.contains("quality") || key == "tessellation" || key == "alpha_transmission" || key.starts_with("hair_") => {
++            "Qualidade deste efeito no jogo (baixo, médio, alto, ultra)."
++        }
++        _ => en,
++    }
++}
++
++/// A value as the menu shows it; the value itself (settings.ini) stays in English.
++pub(super) fn shown(text: String) -> String {
++    if let Some(inner) = text.strip_prefix("default (").and_then(|t| t.strip_suffix(')')) {
++        return format!("padrão ({})", word(inner));
++    }
++    if let Some(inner) = text.strip_prefix("title (").and_then(|t| t.strip_suffix(')')) {
++        return format!("do jogo ({})", word(inner));
++    }
++    if text == "Game Default (TAAU)" {
++        return "do jogo (TAAU)".to_owned();
++    }
++    if text == "title" {
++        return "do jogo".to_owned();
++    }
++    word(&text).to_owned()
++}
++
++fn word(text: &str) -> &str {
++    match text {
++        "DLSS where the card has it, else FSR" => "DLSS ou FSR",
++        "off" => "desligado",
++        "on" => "ligado",
++        "native" => "nativo",
++        "quality" => "qualidade",
++        "balanced" => "equilibrado",
++        "performance" => "desempenho",
++        "ultra performance" => "ultra desempenho",
++        "ultra quality" => "ultra qualidade",
++        "low" => "baixo",
++        "medium" => "médio",
++        "high" => "alto",
++        "full" => "completo",
++        "borderless" => "sem bordas",
++        "windowed" => "janela",
++        "1 level down" => "1 nível abaixo",
++        "2 levels down" => "2 níveis abaixo",
++        "auto (1.5s)" => "auto (1,5s)",
++        "press Enter" => "aperte Enter",
++        "2560x1440" => "2560x1440 (2K)",
++        "3840x2160" => "3840x2160 (4K)",
++        _ => text,
++    }
++}
++
++/// A status line from the layer's options, in Portuguese where its start is known.
++pub(super) fn status(text: String) -> String {
++    const PARTS: &[(&str, &str)] = &[
++        ("Not there: ", "Indisponível: "),
++        ("Needs the layer's upscaler (DLSS or FSR) on.", "Precisa do upscaler (DLSS ou FSR) ligado."),
++        (": taken at the title's next present.", ": vale no próximo quadro do jogo."),
++        ("DLSS generates ", "DLSS gera "),
++        ("FSR generates ", "FSR gera "),
++        (" to each frame (", " por quadro ("),
++        ("); Streamline shows and paces them.", "); o Streamline exibe e cadencia."),
++        (" Its most is ", " Máximo: "),
++        ("Waits for the title's frame reset.", "Espera o jogo recriar os quadros."),
++        ("Taken at the next start.", "Vale no próximo início."),
++        (" answers.", " respondendo."),
++        ("Given to the driver at the title's next frame.", "Passado ao driver no próximo quadro."),
++        ("The driver refused the mode.", "O driver recusou o modo."),
++        ("Off (DLSS filter: ", "Desligado (filtro do DLSS: "),
++        (" on DLSS's picture", " na imagem do DLSS"),
++        ("FSR's own sharpening (RCAS).", "Nitidez do próprio FSR (RCAS)."),
++        ("The title's own upscaler is not sharpened.", "O upscaler do jogo não recebe nitidez."),
++        ("Off (DLSS Super Resolution active).", "Desligado (DLSS Super Resolution ativo)."),
++        ("On (waiting for G-buffer pass).", "Ligado (esperando o passe do G-buffer)."),
++        ("Fell back to DLSS SR after driver refusals.", "Voltou ao DLSS SR depois de recusas do driver."),
++        ("Active: HDR10 (paper white ", "Ativo: HDR10 (branco "),
++        ("Requested, but Windows HDR is off on this display (running SDR).", "Pedido, mas o HDR do Windows está desligado neste monitor (SDR)."),
++        (" failed: ", " falhou: "),
++    ];
++    let mut out = text;
++    for (en, pt) in PARTS {
++        if out.contains(en) {
++            out = out.replace(en, pt);
++        }
++    }
++    out
++}
+diff --git a/crates/larp-shader/src/emit/lower.rs b/crates/larp-shader/src/emit/lower.rs
+index 81c6ce9..1fae173 100644
+--- a/crates/larp-shader/src/emit/lower.rs
++++ b/crates/larp-shader/src/emit/lower.rs
+@@ -27,6 +27,7 @@ pub(super) mod intersect;
+ /// Host ray queries in place of structure walks (`emit::sites`), a child module likewise.
+ #[path = "rayquery.rs"]
+ mod rayquery;
++pub use rayquery::rt_miss;
+ /// Typed buffer accesses that move 16-bit halves, a child module likewise.
+ #[path = "halves.rs"]
+ mod halves;
+diff --git a/crates/larp-shader/src/emit/mod.rs b/crates/larp-shader/src/emit/mod.rs
+index 68e1cf2..10bf4f2 100644
+--- a/crates/larp-shader/src/emit/mod.rs
++++ b/crates/larp-shader/src/emit/mod.rs
+@@ -136,6 +136,7 @@ pub use lower::{host_float_bits, host_max_wave, host_uses_wave32, set_host_max_w
+ pub use lower::{bvh_fences_enabled, coherent_views_enabled, heap_first_lane_enabled, host_is_amd, set_host_amd};
+ pub use lower::{host_is_rdna2, set_host_rdna2};
+ pub use rect::rect_list_gs;
++pub use lower::rt_miss;
+ pub use shader::{
+     BYTES_IN_HEAP, CONSTANTS_IN_HEAP, CONSTANTS_REACH, MEMORY_FAULTS, MEMORY_PAGES, ROOT_CBV_SPACE, SAMPLER_SPACE, SLOT_FAULTS, SLOT_MEMORY, SHIFT_STRUCTURE, SLOT_SHIFTS, SLOT_STRIDES,
+     SLOT_STRIDES_COUNT, SLOT_STRIDE_CBV, SLOT_TABLES, USER_DATA_SPACE, USER_GROUP_BASE, USER_MEMORY_BASE, USER_QUAD_MASK, USER_ZERO,
+diff --git a/crates/larp-shader/src/emit/rayquery.rs b/crates/larp-shader/src/emit/rayquery.rs
+index 7d78ed7..163a423 100644
+--- a/crates/larp-shader/src/emit/rayquery.rs
++++ b/crates/larp-shader/src/emit/rayquery.rs
+@@ -38,6 +38,15 @@ use crate::native::RootType;
+ /// triangle-only traversal fast path.
+ const RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES: u32 = 0x200;
+ 
++/// `LARP_RT=miss`: every ray misses, in programs without a ray-query instruction or a
++/// structure binding, for cards below ray-tracing tier 1.1 (GeForce GTX 16: tier 1.0). The
++/// programs run and take their own miss path, where the host would drop their dispatches.
++/// Found and first written by EkaL (KittyX FPS) for StivenLVDK, GPL-3.0.
++pub fn rt_miss() -> bool {
++    static MISS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *MISS.get_or_init(|| std::env::var("LARP_RT").is_ok_and(|v| v.trim().eq_ignore_ascii_case("miss")))
++}
++
+ /// What [`Lower::ray_query`] gives.
+ struct Traced {
+     /// Whether it hit (false in lanes it does not run).
+@@ -127,6 +136,10 @@ impl<'a> Lower<'a> {
+     /// The query of site `s` in the lanes `guard` lets through ([`Traced`]). Ends in a block
+     /// of its own (`self.cur`).
+     fn ray_query(&mut self, inst: &Inst, s: Synthetic, site: &sites::Site, guard: Option<V>) -> Result<Traced, Why> {
++        if rt_miss() {
++            let (hit, t) = (self.s.m.bool(false), self.s.m.f32(0));
++            return Ok(Traced { hit, t: site.needs_t().then_some(t) });
++        }
+         let Ray { handle, tmax, origin, direction, tmin, ray: _ } = self.site_ray(inst, s, site)?;
+         let (i1, i32t, f32t, void) = (self.s.t.i1, self.s.t.i32, self.s.t.f32, self.s.t.void);
+         let fls = self.s.m.bool(false);
+@@ -264,6 +277,9 @@ impl<'a> Lower<'a> {
+     /// A site with a candidate body, at E: allocates its query and traces the ray in the
+     /// lanes of the guard whose ray is valid; diagnostics builds count them.
+     fn ray_trace(&mut self, inst: &Inst, b: usize, i: usize, s: Synthetic, site: &sites::Site) -> Result<(), Why> {
++        if rt_miss() {
++            return Ok(());
++        }
+         let guard = self.guard(b, i)?;
+         let Ray { handle, tmax, origin, direction, tmin, ray } = self.site_ray(inst, s, site)?;
+         let (i32t, void) = (self.s.t.i32, self.s.t.void);
+@@ -303,6 +319,12 @@ impl<'a> Lower<'a> {
+     /// At the loop head: the proceed flag, 1 where the query has a candidate (in the lanes
+     /// that traced), else 0, in every lane; diagnostics builds count the candidates.
+     fn ray_proceed(&mut self, inst: &Inst, s: Synthetic) -> Result<(), Why> {
++        if rt_miss() {
++            // No candidate: the loop ends at its head.
++            let zero = self.s.m.i32(0);
++            self.write_placed(inst, s.proceed(), zero, None);
++            return Ok(());
++        }
+         let (rq, traced, _) = self.open_query(s)?;
+         let (i1, i32t) = (self.s.t.i1, self.s.t.i32);
+         let c = self.cur;
+@@ -368,6 +390,15 @@ impl<'a> Lower<'a> {
+     /// At P', under the guard: the candidate registers and the candidate's field registers.
+     fn ray_candidate(&mut self, inst: &Inst, b: usize, i: usize, s: Synthetic, site: &sites::Site) -> Result<(), Why> {
+         let body = site.body.as_ref().ok_or("a candidate at a site without a body")?;
++        if rt_miss() {
++            let guard = self.guard(b, i)?;
++            let zero = self.s.m.i32(0);
++            let regs = body.candidates.iter().map(|&(reg, _)| Reg::V(reg)).chain(s.candidate_fields());
++            for reg in regs.collect::<Vec<_>>() {
++                self.write_placed(inst, reg, zero, guard);
++            }
++            return Ok(());
++        }
+         let (rq, _, _) = self.open_query(s)?;
+         let (i1, f32t) = (self.s.t.i1, self.s.t.f32);
+         let guard = self.guard(b, i)?;
+@@ -413,6 +444,9 @@ impl<'a> Lower<'a> {
+     /// value, under J's guard; diagnostics builds count the commits.
+     fn ray_commit(&mut self, inst: &Inst, b: usize, i: usize, s: Synthetic, site: &sites::Site) -> Result<(), Why> {
+         let body = site.body.as_ref().ok_or("a commit at a site without a body")?;
++        if rt_miss() {
++            return Ok(());
++        }
+         let (rq, _, _) = self.open_query(s)?;
+         let void = self.s.t.void;
+         let guard = self.guard(b, i)?;
+@@ -444,6 +478,28 @@ impl<'a> Lower<'a> {
+     /// committed hit, in lanes that traced; a miss elsewhere. Diagnostics builds count the
+     /// hits and keep samples of them.
+     fn ray_committed(&mut self, inst: &Inst, b: usize, i: usize, s: Synthetic, site: &sites::Site) -> Result<(), Why> {
++        if rt_miss() {
++            // As below where nothing was hit.
++            let guard = self.guard(b, i)?;
++            let zero = self.s.m.i32(0);
++            let mut out = Vec::new();
++            for &(reg, meaning) in site.outputs {
++                let v = match meaning {
++                    Meaning::Hit | Meaning::Instance | Meaning::Zero => zero,
++                    Meaning::CommittedTOrEntry | Meaning::HitKind | Meaning::BaryI | Meaning::BaryJ => {
++                        let entry = inst.read(Reg::V(reg)).ok_or("an unread output register")?;
++                        self.i32_of(entry)?
++                    }
++                    Meaning::T => return Err("an output the committed hit cannot give"),
++                };
++                out.push((Reg::V(reg), v));
++            }
++            out.extend(s.committed_fields().into_iter().map(|reg| (reg, zero)));
++            for (reg, v) in out {
++                self.write_placed(inst, reg, v, guard);
++            }
++            return Ok(());
++        }
+         let (rq, traced, ray) = self.open_query(s)?;
+         let (i1, i32t, f32t) = (self.s.t.i1, self.s.t.i32, self.s.t.f32);
+         let guard = self.guard(b, i)?;
+diff --git a/crates/larp-shader/src/lib.rs b/crates/larp-shader/src/lib.rs
+index 02b047e..5d84a3a 100644
+--- a/crates/larp-shader/src/lib.rs
++++ b/crates/larp-shader/src/lib.rs
+@@ -141,6 +141,7 @@ pub const SWITCHES: &[&str] = &[
+     "LARP_MESH_EXACT",
+     "LARP_NO_LIVE_QUADS",
+     "LARP_PLAIN_INTS",
++    "LARP_RT",
+     "LARP_SHADER_LOOP_LIMIT",
+     "LARP_SHADER_OPT",
+ ];
+diff --git a/shaders/replace/gtx_no_rt.hlsli b/shaders/replace/gtx_no_rt.hlsli
+new file mode 100644
+index 0000000..7747b50
+--- /dev/null
++++ b/shaders/replace/gtx_no_rt.hlsli
+@@ -0,0 +1,33 @@
++// A ray query that never hits, for cards below ray-tracing tier 1.1 (LARP_RT=miss).
++// By EkaL (KittyX FPS) for StivenLVDK, GPL-3.0.
++#ifndef GTX_NO_RT_HLSLI
++#define GTX_NO_RT_HLSLI
++template<uint FLAGS>
++struct GtxNoRtQuery
++{
++    template<typename T>
++    void TraceRayInline(T s, uint f, uint m, RayDesc r) {}
++    bool Proceed() { return false; }
++    void Abort() {}
++    void CommitNonOpaqueTriangleHit() {}
++    uint CandidateType() { return 0u; }
++    float CandidateTriangleRayT() { return 0.0f; }
++    bool CandidateTriangleFrontFace() { return true; }
++    float2 CandidateTriangleBarycentrics() { return float2(0.0f, 0.0f); }
++    uint CandidateInstanceID() { return 0u; }
++    uint CandidateInstanceIndex() { return 0u; }
++    uint CandidateInstanceContributionToHitGroupIndex() { return 0u; }
++    uint CandidateGeometryIndex() { return 0u; }
++    uint CandidatePrimitiveIndex() { return 0u; }
++    uint CommittedStatus() { return 0u; } // COMMITTED_NOTHING
++    float CommittedRayT() { return 0.0f; }
++    bool CommittedTriangleFrontFace() { return true; }
++    float2 CommittedTriangleBarycentrics() { return float2(0.0f, 0.0f); }
++    uint CommittedInstanceID() { return 0u; }
++    uint CommittedInstanceIndex() { return 0u; }
++    uint CommittedInstanceContributionToHitGroupIndex() { return 0u; }
++    uint CommittedGeometryIndex() { return 0u; }
++    uint CommittedPrimitiveIndex() { return 0u; }
++    float3x4 CommittedObjectToWorld3x4() { return (float3x4)0; }
++};
++#endif

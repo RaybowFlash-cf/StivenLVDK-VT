@@ -1,0 +1,108 @@
+picture|resolution|Resolução|1280x720;1664x936;1920x1080;2560x1440;3840x2160|Tamanho da imagem do jogo. 2K e 4K são mais nítidos e bem mais pesados: com 8 GB de memória de vídeo ou menos, prefira 1080p. Vale na próxima vez que você abrir o jogo.
+picture|display_mode|Modo de janela|borderless;windowed|Sem bordas: ocupa o monitor todo, Alt+Tab instantâneo (padrão). Janela: janela comum com moldura. Alt+Enter alterna.
+picture|hdr|HDR10|off;on|Saída HDR10 (BT.2020 PQ). Precisa do HDR do Windows ligado no monitor; senão volta para SDR.
+picture|frame_rate|Limite de FPS|20;30;40;60|Quadros por segundo que o jogo busca: o intervalo de quadro pedido e o menor passo do relógio do jogo.
+picture|upscaler|Upscaler|off;dlss;fsr;xess|Quem faz o upscale: NVIDIA DLSS ou AMD FSR, no lugar do upscaler do próprio jogo (desligado).
+picture|upscaler_mode|Modo do upscaler|native;ultra quality;quality;balanced;performance;ultra performance|Tamanho de render: nativo 1.0 (DLAA), ultra qualidade 0.77, qualidade 0.667, equilibrado 0.58, desempenho 0.5, ultra desempenho 0.333.
+picture|upscaler_sharpening|Nitidez do upscaler|off;0.1;0.2;0.3;0.4;0.5;0.6;0.7;0.8;0.9;1|Força da nitidez na imagem com upscale (desligado a 1.0): RCAS ou CAS da AMD no DLSS, o RCAS do próprio FSR no FSR.
+picture|upscaler_sharpener|Filtro de nitidez do DLSS|rcas;cas|Filtro de nitidez usado com o DLSS: AMD RCAS (anti-halo e menos ruído, padrão) ou AMD CAS (microcontraste). Troca na hora.
+picture|ray_reconstruction|Ray Reconstruction|off;on|Usa o DLSS para tirar o ruído dos reflexos e sombras com ray tracing. Precisa do nvngx_dlssd.dll.
+picture|reflex|NVIDIA Reflex|off;on;boost|O driver começa cada quadro o mais tarde possível, então o controle responde antes. Boost também segura o clock máximo. Placas NVIDIA.
+picture|texture_detail|Detalhe das texturas|full;1 level down;2 levels down|Texturas um ou dois níveis mais leves: cada nível tira cerca de 3/4 da memória das texturas próximas. Para placa com VRAM cheia (F9).
+picture|depth_of_field|Profundidade de campo|off;on|Experimental. Desligado: sem o desfoque de profundidade, tudo fica em foco.
+picture|first_person|Primeira pessoa|off;on|Muda para a visão do personagem a pé e dirigindo. O F7 também alterna. Só na versão 1.0.2.1 do jogo.
+picture|vignette|Vinheta|off;on|Experimental. Desligado: os cantos da imagem não escurecem (o passe final fica um pouco mais lento).
+picture|aim_vignette|Vinheta de mira e velocidade|off;on|Experimental, só na versão 1.0.2.1. Desligado: sem vinheta escura ao mirar ou correr; a exposição também não muda.
+picture|dark_edges|Bordas escuras da tela|off;on|Experimental, parcial: se aparecerem blocos quadrados, ligue de novo. Desligado: topo, base e laterais não escurecem.
+picture|heat_haze|Distorção do calor|off;on|Experimental. Desligado: tira a distorção do calor, mantendo o céu e a atmosfera.
+picture|draw_scale|Distância de desenho|20%;30%;40%;50%;60%;70%;80%;90%;100%;125%;150%|Escala a distância de detalhe de objetos e grama; abaixo de 100% corta objetos pequenos para aliviar a CPU, na hora.
+picture|crowd_density|Densidade de pedestres|0%;10%;25%;40%;50%;65%;75%;85%;100%;125%;150%|Escala a quantidade de pedestres (0% a 150%), na hora, para aliviar a CPU (IA e desenho). Versão 1.0.2.1.
+picture|traffic_density|Densidade do trânsito|0%;10%;25%;40%;50%;65%;75%;85%;100%;125%;150%|Escala a quantidade de veículos na rua e estacionados (0% a 150%), na hora, para aliviar a CPU. Versão 1.0.2.1.
+picture|scaling_mode|Escala de render (do jogo)|1/1;1/2;2/3;3/4;4/5;5/6;7/8;9/10;11/12;14/15;29/30|O tamanho de render do próprio jogo, como parte da saída; com DLSS ou FSR ligado, vale o tamanho deles.
+picture|taa|Anti-aliasing temporal|0;1;2|O anti-aliasing temporal do jogo: 0 desliga, acima de 0 liga (1 é o padrão do jogo).
+picture|motion_blur|Desfoque de movimento|off;on|O desfoque de movimento do jogo.
+picture|motion_blur_limit|Limite do desfoque|4;8;12;16;24;32|O maior desfoque, o limite do comprimento do desfoque de movimento (o padrão do jogo é 16).
+picture|motion_blur_scale|Força do desfoque|0.25;0.5;0.75;1;1.5;2|Força do desfoque de movimento, um fator no seu comprimento (o padrão do jogo é 1).
+picture|gamma|Gama|0;1;2;3;4;5;6;7;8;9;10;11;12;13;14;15;16;17;18;19;20;21;22;23;24;25;26;27;28;29;30|O gama da imagem, 2.4 no padrão do jogo, 15 (gama x 0.0533 + 1.6).
+picture|sync_interval|Intervalo de sincronia|1;2;3;4|Atualizações da tela por quadro; só define o FPS quando o limite de FPS está em 0.
+untested|desired_fps|FPS desejado|30;40;60|Um FPS que o jogo guarda ao lado do limite; nada que o leia foi achado.
+untested|directional_shadow_quality|Qualidade da sombra do sol|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|global_illumination_quality|Qualidade da ilum. global|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|graphics_quality_preset|Preset gráfico|0;1;2;3|O número do preset gráfico do jogo; nada que o leia foi achado.
+untested|lighting_quality|Qualidade da iluminação|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|local_shadow_quality|Qualidade das sombras locais|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|mirror_quality|Qualidade dos espelhos|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|particle_quality|Qualidade das partículas|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|reflection_quality|Qualidade dos reflexos|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|subsurface_scatter_quality|Dispersão subsuperficial|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|tessellation|Tesselação|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|texture_quality|Qualidade das texturas|low;medium;high;ultra|Qualidade das texturas; nada que a leia foi achado.
+untested|volumetrics_quality|Qualidade dos volumétricos|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|water_quality|Qualidade da água|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|async_compute_enabled|Computação assíncrona|off;on|Deixa o jogo usar a fila de computação assíncrona.
+untested|alpha_transmission|Luz por superfícies finas|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|bvh_quality|Qualidade da estrutura RT|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|damage_models_enabled|Modelos de dano|off;on|Modelos de dano dos veículos e objetos.
+untested|decal_quality|Qualidade dos decalques|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|decoration_resolution_shift|Redução textura decoração|0;1;2;3|Resolução das texturas de decoração, reduzida em potências de dois.
+untested|deepsurface_quality|Qualidade superfície funda|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|directional_screen_space_shadow_quality|Sombras do sol em tela|0;1;2;3|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|fur_display_quality|Qualidade do pelo|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|grass_lod|Distância do detalhe grama|0.25;0.5;0.75;1;1.5;2;4|Escala da distância do detalhe.
+untested|hair_gpu_memory_budget|Memória para cabelo|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|hair_simulation_quality|Simulação do cabelo|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|lod_scale|Distância do detalhe objetos|0.25;0.5;0.75;1;1.5;2;4|Escala da distância do detalhe.
+untested|tex_lod_scale_global|Dist. textura, todas|0.25;0.5;0.75;1;1.5;2;4|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_mat_high|Dist. textura, mat. alto|0.0625;0.125;0.1875;0.25;0.375;0.5;1|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_mat_med|Dist. textura, mat. médio|0.125;0.25;0.375;0.5;0.75;1;2|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_mat_low|Dist. textura, mat. baixo|0.25;0.5;0.75;1;1.5;2;4|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_buildings|Dist. textura, prédios|0.25;0.5;0.75;1;1.5;2;4|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_objects|Dist. textura, objetos|0.25;0.5;0.75;1;1.5;2;4|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_hd|Dist. textura, modelos HD|0.25;0.5;0.75;1;1.5;2;4|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_orphan_hd|Dist. textura, HD soltos|0.25;0.5;0.75;1;1.5;2;4|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_lod|Dist. textura, distantes|0.5;1;1.5;2;3;4;8|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_slod1|Dist. textura, longe 1|1;2;3;4;6;8;16|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_slod2|Dist. textura, longe 2|2;4;6;8;12;16;32|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_slod3|Dist. textura, longe 3|4;8;12;16;24;32;64|Escala da distância do detalhe das texturas deste grupo.
+untested|tex_lod_scale_slod4|Dist. textura, longe 4|8;16;24;32;48;64;128|Escala da distância do detalhe das texturas deste grupo.
+untested|small_cull_threshold|Corte de objetos pequenos|0;0.5;1;2;4|Tamanho abaixo do qual objetos pequenos não são desenhados.
+untested|max_tex_upgrades_per_frame|Melhorias textura/quadro|1;2;5;10;20;40|Máximo de melhorias de textura que o streaming faz por quadro.
+untested|texture_streaming_quality|Qualidade do streaming|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|lens_flares_screen_res_div_exponent|Resolução do lens flare|0;1;2;3;4|Resolução do lens flare, como divisão da tela em potências de dois.
+untested|ped_max_texture_quality|Limite textura pessoas|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|ped_prop_max_texture_quality|Limite textura acessórios|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|pom_quality|Qualidade do parallax|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|rt_directional_shadows|Sombras RT do sol|low;medium;high;ultra|Sombras do sol com ray tracing.
+untested|rt_local_shadows|Sombras RT locais|low;medium;high;ultra|Sombras das luzes locais com ray tracing.
+untested|rt_lod_light_shadows|Sombras RT luzes distantes|off;on|Sombras das luzes distantes com ray tracing.
+untested|rt_dynamic_shadows|Sombras RT em movimento|off;on|Sombras de objetos em movimento com ray tracing.
+untested|shadow_alpha_shadow_quality|Sombras transparentes|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|shadow_alpha_tinted_shadows|Sombras coloridas|off;on|Sombras coloridas de superfícies transparentes.
+untested|shadow_grass_shadows|Sombras da grama|low;medium;high;ultra|Qualidade das sombras da grama.
+untested|shadow_long_shadows|Sombras longas|off;on|Sombras longas.
+untested|shadow_particle_shadows|Sombras das partículas|off;on|Sombras das partículas.
+untested|shadow_soft_shadows|Sombras suaves|low;medium;high;ultra|Sombras com bordas suaves.
+untested|sharpen_intensity|Nitidez (avançado)|0;0.25;0.5;0.75;1;1.25;1.5;2|Uma segunda força de nitidez, da parte avançada; nada que a leia foi achado.
+untested|ssro_sample_count|Amostras em tela (SSR/AO)|1;2;4;8|Amostras do reflexo e da oclusão em tela.
+untested|transfer_queues_enabled|Filas de transferência|off;on|Deixa o jogo usar as filas de transferência.
+untested|tree_quality|Qualidade das árvores|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|tree_tessellation_enabled|Tesselação das árvores|off;on|Tesselação das árvores.
+untested|imposter_quality|Qualidade dos impostores|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|vehicle_lod_bias|Detalhe dos veículos|-1;-0.5;0;0.5;1|Ajuste do nível de detalhe dos veículos.
+untested|vehicle_max_texture_quality|Limite textura veículos|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|vehicle_hd_count|Veículos em HD|0;1;2;3;4;6;8|Quantos veículos ficam com o modelo HD.
+untested|volumetrics_lighting_quality|Luz volumétrica|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|volumetrics_raymarch_resolution_unclamped|Volumétricos em res. total|off;on|Efeitos volumétricos calculados em resolução total, sem limite.
+untested|water_lighting_quality|Iluminação da água|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|water_reflection_res_x|Reflexo da água (largura)|256;512;1024;2048|Largura do reflexo da água.
+untested|water_reflection_res_y|Reflexo da água (altura)|128;256;512;1024|Altura do reflexo da água.
+untested|water_reflection_ssr|Reflexo em tela na água|off;on|Reflexos em tela na água.
+untested|water_simulation_quality|Simulação da água|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|water_surface_wave_sim_quality|Simulação das ondas|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|water_tessellation_quality|Tesselação da água|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|weapon_max_texture_quality|Limite textura armas|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|world_height_shadow_quality|Sombras do relevo|0;1;2;3|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|map_msaa|Antisserrilhado do mapa|off;on|Antisserrilhado (multisampling) do mapa.
+untested|vrs_enabled|Sombreamento variável (VRS)|off;on|Sombreamento de taxa variável (VRS).
+untested|timecycle_quality|Qualidade do ciclo do dia|low;medium;high;ultra|Qualidade deste efeito no jogo (baixo, médio, alto, ultra).
+untested|manual_mip_bias|Ajuste de mip manual|-2;-1;-0.5;0;0.5;1|Ajuste manual do nível de mip das texturas.
