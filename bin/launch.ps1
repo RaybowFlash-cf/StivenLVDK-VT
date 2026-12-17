@@ -151,6 +151,9 @@ Write-Host "log:  $log"
 $p = Start-Process -FilePath (Join-Path $bin $core) -ArgumentList $args_ -NoNewWindow -PassThru `
     -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 $null = $p.Handle
+# VT (P1-5): CPU de 4 nucleos e o gargalo desta maquina - prioridade High reduz engasgo do jogo
+# (docs\PERFIL-RX7600-i3-9100F.md: "Prioridade High no processo" entre o que ajuda). Falha nao derruba a abertura.
+try { $p.PriorityClass = 'High' } catch { Write-Host "prioridade High indisponivel: $($_.Exception.Message)" -ForegroundColor Yellow }
 $p.WaitForExit()
 Get-Content "$log.err" | Add-Content $log
 Remove-Item -LiteralPath "$log.err"

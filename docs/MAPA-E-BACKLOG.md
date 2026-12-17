@@ -245,6 +245,7 @@ Legenda de esforço: **P** pequeno (até ~1 dia), **M** médio (2–5 dias), **G
 - **Evidência**: `bin/launch.ps1:137-140` inicia e espera sem ajustar prioridade; o perfil medido lista “Prioridade High no processo” entre o que ajuda (`docs/PERFIL-RX7600-i3-9100F.md:72`).
 - **Impacto**: fps/pacing em CPU limitada. **Esforço**: P.
 - **Patch**: logo após o `Start-Process`, `try { $p.PriorityClass = 'High' } catch {}` (e, opcional, afinidade para os 4 núcleos físicos).
+- **Estado (2026-12-17)**: FEITO no fork VT. `bin/launch.ps1` sobe o processo do núcleo para `High` logo depois do `Start-Process -PassThru` (`try/catch`, falha só avisa e o jogo abre igual). **Impacto esperado**: menos engasgo do processo do jogo quando a CPU (4 núcleos) é o gargalo; não muda FPS médio quando a GPU é o limite.
 
 #### P1-6 · Preparação/warm-up de shaders no launcher
 - **Evidência**: não existe no launcher (nada em `bin/launcher.ps1`); a própria UI diz que a primeira abertura compila pipelines e demora (`:471-521`). O VODKA expõe `prepare-shaders … --pipelines` (`E:\GTA6-PC\VODKA\extract\README.md:208-216`) e o XSEmu tem página de warm-up (`C:\Users\alvar\AppData\Local\Temp\opencode\XSEmu-src\src\shell\MainWindow.cpp:106-112`).
