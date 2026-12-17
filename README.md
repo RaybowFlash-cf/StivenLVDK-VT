@@ -2,6 +2,10 @@
 
 Um pacote comunitário de ajustes para quem curte GTA VI e quer rodá-lo no PC. Feito por fã, para fã: junta a interface em português do StivenLVDK, o menu de mods Kerosene e um perfil medido de verdade numa máquina modesta.
 
+## Para quem é
+
+Este fork é otimizado para **AMD Radeon RX 7600 8 GB + CPU Intel de 4 núcleos + 16 GB de RAM** - o alvo específico onde tudo foi medido. Quem tem especificações parecidas (Radeon de 8 GB, CPU de 4 a 6 núcleos, 16 GB) aproveita o mesmo perfil; as decisões por hardware do launcher continuam valendo para o resto.
+
 > Traga a sua própria cópia do jogo. Nada de arquivos do jogo está aqui.
 
 ## Em que PC isso foi medido
