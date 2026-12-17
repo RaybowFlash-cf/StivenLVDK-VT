@@ -327,7 +327,7 @@ if (Test-Path $stateFile) {
             <StackPanel>
               <Grid Margin="0,-4,10,8">
                 <TextBlock Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center" Text="GERAÇÃO DE QUADROS"/>
-                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,156,0" FontSize="12" Foreground="{StaticResource Muted}"><Run Text="Recomendado: "/><Run Text="ligada" Foreground="#FF8CC2" FontWeight="SemiBold"/></TextBlock>
+                <TextBlock x:Name="FgRecommendation" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,156,0" FontSize="12" Foreground="{StaticResource Muted}"><Run Text="Recomendado: "/><Run Text="ligada" Foreground="#FF8CC2" FontWeight="SemiBold"/></TextBlock>
                 <Border HorizontalAlignment="Right" Background="#18141A" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="7" Padding="2">
                   <StackPanel Orientation="Horizontal">
                     <RadioButton x:Name="FgOn" GroupName="fg" Style="{StaticResource Switch}" IsChecked="True"><TextBlock Text="Ligada" FontSize="12" FontWeight="SemiBold"/></RadioButton>
@@ -983,9 +983,11 @@ if (-not $gpu.Nvidia) {
 $gpuUnsupported = [bool]$gpu.Name -and -not $gpu.Nvidia -and -not $gpu.Amd
 # ETAPA 80: placa AMD abre o nucleo do Larp (bin\larp-amd\larp.exe) em vez do VODKA. Geradores: MVFG (ate 6x) e FSR (2x).
 if ($gpu.Amd) {
-    # VT (P0-2): na AMD o padrao e conservador (FSR 2x), nao o dlss/4x da UI da NVIDIA.
-    # Medido na RX 7600: geração de quadros ligada é o gatilho do device-hung (0x887A0006).
-    if (-not $state.amd_safe) { $state.mode = 'fsr'; $state.mult = '2x'; $state.amd_safe = $true }
+    # VT (P0-2 + perfil medido): na AMD o padrao e o perfil medido na RX 7600 (docs\PERFIL-RX7600-i3-9100F.md):
+    # FSR de upscale com a GERACAO DE QUADROS DESLIGADA (a FG e o gatilho do device-hung 0x887A0006),
+    # texturas 2 niveis abaixo e stream budget 2000 (gravados uma vez no settings.ini/options.ini mais abaixo).
+    if (-not $state.amd_profile) { $state.mode = 'fsr'; $state.mult = '2x'; $state.fg = 'off'; $state.amd_profile = $true }
+    $win.FindName('FgRecommendation').Text = 'Recomendado: desligada'
     $win.FindName('GpuWarnTitle').Text = 'Placa AMD: o jogo abre com o núcleo do Larp (em teste)'
     $win.FindName('GpuWarnText').Text = "Sua placa: $($gpu.Name). O VODKA só funciona em NVIDIA, então o launcher usa o Larp, que tem suporte a AMD. Os saves são os mesmos. Algumas placas AMD ainda podem ter crashes."
     $win.FindName('GpuWarnMore').Visibility = 'Collapsed'
@@ -993,7 +995,7 @@ if ($gpu.Amd) {
     foreach ($n in 'ModeDlss', 'PresetBox', 'OtherGenTitle', 'ModeNative') { $win.FindName($n).Visibility = 'Collapsed' }
     $ui.ModeMvfg.Visibility = 'Visible'
     if (Test-Path (Join-Path $bin 'larp-amd\xess\libxess_fg.dll')) { $ui.ModeXess.Visibility = 'Visible'; $win.FindName('MvfgBadge').Visibility = 'Collapsed'; $win.FindName('OtherGenGrid').Columns = 3 }   # ETAPA 102: XeSS FG (Intel), no nucleo AMD 4.7.3
-    $win.FindName("PlayHint").Text = "Escolha como jogar e clique em JOGAR. O F10 dentro do jogo ajusta o resto na hora."
+    $win.FindName("PlayHint").Text = "Escolha como jogar e clique em JOGAR. Na AMD o padrão é o perfil medido na RX 7600 (FSR, geração de quadros desligada). O F10 dentro do jogo ajusta o resto na hora."
 }
 if ($gpuUnsupported) {
     $win.FindName('GpuWarnText').Text = "Sua placa: $($gpu.Name). O StivenLVDK é para NVIDIA RTX e, em teste, AMD. Em outras placas o jogo costuma fechar sozinho ao compilar os shaders, com qualquer gerador de quadros."
@@ -1346,6 +1348,37 @@ public static class StivenHags {
 function Test-RivaTuner {
     if ($env:STIVENLARP_LAUNCHER_FAKE_RTSS) { return $env:STIVENLARP_LAUNCHER_FAKE_RTSS -eq 'on' }   # so para testar o aviso
     return [bool](Get-Process -Name 'RTSS', 'RTSSHooksLoader', 'RTSSHooksLoader64' -ErrorAction SilentlyContinue)
+}
+
+# VT (perfil medido): na AMD, alinha UMA vez o settings.ini/options.ini com o que foi medido na RX 7600
+# (docs\PERFIL-RX7600-i3-9100F.md): FSR de upscale, texturas 2 niveis abaixo e stream budget 2000.
+# So grava chave que ainda esta no padrao do jogo - escolha feita pelo usuario nunca e sobrescrita.
+# Set-IniValue ja faz backup e escrita atomica preservando o resto do arquivo (o INI real usa LF);
+# Set-IniKey (que reescreve o arquivo) so entra quando a chave nao existe. Chave duplicada fica intocada.
+if ($gpu.Amd -and -not $state.amd_ini -and -not (Test-GameOpen)) {
+    try {
+        $applied = @()
+        if (Test-Path $settingsIni) {
+            $iniMap = Read-IniValues $settingsIni
+            foreach ($kv in @(@('upscaler', 'fsr'), @('texture_detail', '2 levels down'))) {
+                $cur = $iniMap["picture|$($kv[0])"]
+                if ($cur -and $cur -ne 'default') { continue }
+                $n = @(Select-String -Path $settingsIni -Pattern ('^\s*' + $kv[0] + '\s*=')).Count
+                if ($n -eq 1) { Set-IniValue $settingsIni $kv[0] $kv[1] ' = ' }
+                elseif ($n -eq 0) { Set-IniKey $settingsIni 'picture' $kv[0] $kv[1] }
+                else { continue }
+                $applied += $kv[0]
+            }
+        }
+        $optionsIni = Join-Path $here 'options.ini'
+        if (Test-Path $optionsIni) {
+            $optMap = Read-IniValues $optionsIni
+            if ($optMap['|stream_budget'] -eq 'default') { Set-IniValue $optionsIni 'stream_budget' '2000' ' = '; $applied += 'stream_budget' }
+        }
+        $state.amd_ini = $true
+        $state | ConvertTo-Json | Set-Content $stateFile -Encoding utf8
+        $ui.Status.Text = if ($applied.Count) { "Perfil AMD medido aplicado: $($applied -join ', ')." } else { 'Perfil AMD medido: nada a aplicar (ajustes do usuário mantidos).' }
+    } catch { $ui.Status.Text = "Perfil AMD: $($_.Exception.Message)" }
 }
 
 $ui.BtnPlay.Add_Click({
