@@ -1412,7 +1412,10 @@ $ui.BtnPlay.Add_Click({
 $ui.BtnRestore.Add_Click({
     if (Test-GameOpen) { $ui.Status.Text = 'Feche o jogo antes de restaurar.'; return }
     $p = Join-Path $here 'padrao-stivenlarp'
+    # VT (P1): confirma antes de sobrescrever e guarda backup do atual.
+    if ([Windows.MessageBox]::Show('Restaurar o padrão do StivenLVDK? As configurações atuais serão substituídas (um backup é guardado antes).', 'StivenLVDK', 'YesNo', 'Warning') -ne 'Yes') { return }
     try {
+        Copy-Item $settingsIni "$settingsIni.bak-restore" -Force -ErrorAction SilentlyContinue
         Copy-Item (Join-Path $p 'settings.ini') $settingsIni -Force
         Copy-Item (Join-Path $p 'launch.ps1') (Join-Path $bin 'launch.ps1') -Force
         Copy-Item (Join-Path $p 'vodka.exe') (Join-Path $bin 'vodka.exe') -Force
