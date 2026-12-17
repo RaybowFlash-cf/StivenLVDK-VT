@@ -1357,7 +1357,7 @@ function Test-RivaTuner {
 # So grava chave que ainda esta no padrao do jogo - escolha feita pelo usuario nunca e sobrescrita.
 # Set-IniValue ja faz backup e escrita atomica preservando o resto do arquivo (o INI real usa LF);
 # Set-IniKey (que reescreve o arquivo) so entra quando a chave nao existe. Chave duplicada fica intocada.
-if ($gpu.Amd -and -not $state.amd_ini -and -not (Test-GameOpen)) {
+if ($gpu.Amd -and -not $state.amd_ini -and -not (Test-GameOpen) -and ((Test-Path $settingsIni) -or (Test-Path (Join-Path $here 'options.ini')))) {
     try {
         $applied = @()
         if (Test-Path $settingsIni) {
@@ -1375,7 +1375,7 @@ if ($gpu.Amd -and -not $state.amd_ini -and -not (Test-GameOpen)) {
         $optionsIni = Join-Path $here 'options.ini'
         if (Test-Path $optionsIni) {
             $optMap = Read-IniValues $optionsIni
-            if ($optMap['|stream_budget'] -eq 'default') { Set-IniValue $optionsIni 'stream_budget' '2000' ' = '; $applied += 'stream_budget' }
+            if (-not $optMap.ContainsKey('|stream_budget') -or $optMap['|stream_budget'] -eq 'default') { Set-IniValue $optionsIni 'stream_budget' '2000' ' = '; $applied += 'stream_budget' }
         }
         $state.amd_ini = $true
         $state | ConvertTo-Json | Set-Content $stateFile -Encoding utf8
