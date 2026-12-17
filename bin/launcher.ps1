@@ -988,8 +988,10 @@ if ($gpu.Amd) {
     # texturas 2 niveis abaixo e stream budget 2000 (gravados uma vez no settings.ini/options.ini mais abaixo).
     if (-not $state.amd_profile) { $state.mode = 'fsr'; $state.mult = '2x'; $state.fg = 'off'; $state.amd_profile = $true }
     $win.FindName('FgRecommendation').Text = 'Recomendado: desligada'
+    # VT: nosso build de performance do nucleo AMD e opcional - se estiver no pacote, ele e usado; o larp.exe original fica.
+    $larpPerf = Test-Path (Join-Path $bin 'larp-amd\larp-perf.exe')
     $win.FindName('GpuWarnTitle').Text = 'Placa AMD: o jogo abre com o núcleo do Larp (em teste)'
-    $win.FindName('GpuWarnText').Text = "Sua placa: $($gpu.Name). O VODKA só funciona em NVIDIA, então o launcher usa o Larp, que tem suporte a AMD. Os saves são os mesmos. Algumas placas AMD ainda podem ter crashes."
+    $win.FindName('GpuWarnText').Text = "Sua placa: $($gpu.Name). O VODKA só funciona em NVIDIA, então o launcher usa o Larp, que tem suporte a AMD. Os saves são os mesmos. Algumas placas AMD ainda podem ter crashes." + $(if ($larpPerf) { ' Usando o núcleo de performance (larp-perf.exe).' } else { '' })
     $win.FindName('GpuWarnMore').Visibility = 'Collapsed'
     $win.FindName('GpuWarn').Visibility = 'Visible'
     foreach ($n in 'ModeDlss', 'PresetBox', 'OtherGenTitle', 'ModeNative') { $win.FindName($n).Visibility = 'Collapsed' }
@@ -1099,7 +1101,7 @@ function Set-IniValue([string]$path, [string]$key, [string]$value, [string]$sep)
     Move-Item -LiteralPath $tmp -Destination $path -Force
 }
 
-function Test-GameOpen { [bool](Get-Process vodka, vodka-gtx16, larp -ErrorAction SilentlyContinue) }
+function Test-GameOpen { [bool](Get-Process vodka, vodka-gtx16, larp, larp-perf -ErrorAction SilentlyContinue) }
 
 # --- ETAPA 44: pagina Graficos Avancados ---
 # bin\graficos-avancados.txt: secao|chave|nome|valor1;valor2;...|descricao (tirado do codigo do VODKA).
@@ -1384,7 +1386,7 @@ if ($gpu.Amd -and -not $state.amd_ini -and -not (Test-GameOpen)) {
 $ui.BtnPlay.Add_Click({
     try {
         if (Test-GameOpen) { $ui.Status.Text = 'O jogo já está aberto.'; return }
-        $core = if ($gpu.Amd) { 'larp-amd\larp.exe' } else { 'vodka.exe' }   # ETAPA 80
+        $core = if ($gpu.Amd) { if ($larpPerf) { 'larp-amd\larp-perf.exe' } else { 'larp-amd\larp.exe' } } else { 'vodka.exe' }   # ETAPA 80 + VT: build de perf opcional
         if (-not (Test-Path (Join-Path $bin $core))) {
             # ETAPA 26: codigo-fonte do GitHub no lugar do pacote da Release
             $url = 'https://github.com/Stiven0101/StivenLVDK/releases/latest'

@@ -182,6 +182,7 @@ Legenda de esforço: **P** pequeno (até ~1 dia), **M** médio (2–5 dias), **G
 | P1-13 | Consciência de VRAM (orçamento DXGI) e guia de ajuste | estabilidade | G |
 | P1-14 | Paridade entre UI gráfica e `settings.ini` (33 ausentes / 32 fora) | UX/correção | G |
 | P1-15 | Gestão de mods (`bin\mods`) | features | M |
+| P1-16 | Núcleo AMD de performance opcional (`larp-perf.exe`) | fps | P |
 | P2-1 | Chaves duplicadas no `settings.ini` (latente) | correção | M |
 | P2-2 | 5x/6x selecionável em RTX 50 com driver antigo | UX | P |
 | P2-3 | Estado salvo a cada mudança, não só no JOGAR | UX | P |
@@ -297,6 +298,12 @@ Legenda de esforço: **P** pequeno (até ~1 dia), **M** médio (2–5 dias), **G
 - **Evidência**: o pacote tem `bin\mods\` (e o `Kerosene.asi` fica em `E:\GTA6-PC\VODKA\extract\mods\`), mas o launcher não tem página de mods; VODKA tem (`E:\GTA6-PC\VODKA\extract\README.md:119-123`) e XSEmu tem `ModsPage` (`C:\Users\alvar\AppData\Local\Temp\opencode\XSEmu-src\src\shell\MainWindow.cpp:82-83`).
 - **Impacto**: features. **Esforço**: M.
 - **Patch**: página “Mods” que lista `bin\mods\*.asi|*.dll`, liga/desliga renomeando para `.off`, mostra erros do log e abre a pasta.
+
+#### P1-16 · Núcleo AMD de performance opcional (`larp-perf.exe`)
+- **Evidência**: o núcleo AMD padrão é o `bin\larp-amd\larp.exe` (larp-amd 4.7.3, `BUILD.txt:18`); o fork VT também tem um build de performance próprio, identificado pelo SHA-256 começando em `CE8C7185…`.
+- **Estado (2026-12-17)**: FEITO no fork VT por detecção de arquivo (sem UI nova): se `bin\larp-amd\larp-perf.exe` existir, o `launcher.ps1` e o `launch.ps1` o usam; se não existir, cai no `larp-amd\larp.exe` de sempre. O `larp.exe` original **nunca** é apagado, movido ou substituído; `Test-GameOpen` reconhece o processo `larp-perf` também. Conferir o build com `Get-FileHash bin\larp-amd\larp-perf.exe -Algorithm SHA256` (prefixo `CE8C7185`).
+- **Impacto esperado**: FPS/estabilidade melhores quando o build de performance estiver no pacote, com risco zero para quem não o tem (fallback idêntico ao comportamento atual).
+
 
 ### P2
 

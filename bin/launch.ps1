@@ -18,7 +18,10 @@ $here = Split-Path -Parent $bin
 . (Join-Path $bin 'placa.ps1')
 $placa = Select-Gpu @(Get-GpuList)
 if ($placa.Vendor -eq 'amd') { $Larp = $true }
-$core = if ($Larp) { 'larp-amd\larp.exe' } else { 'vodka.exe' }
+# VT: build de performance do nucleo AMD e opcional (bin\larp-amd\larp-perf.exe, SHA-256 CE8C7185...).
+# Se o arquivo nao estiver no pacote, cai no larp.exe de sempre - o original nunca e apagado nem substituido.
+$larpPerf = Test-Path (Join-Path $bin 'larp-amd\larp-perf.exe')
+$core = if ($Larp) { if ($larpPerf) { 'larp-amd\larp-perf.exe' } else { 'larp-amd\larp.exe' } } else { 'vodka.exe' }
 # ETAPA 113: a GTX serie 16 (1630, 1650, 1660) nao tem o ray tracing que o jogo usa: sombras pretas e pixels coloridos.
 # Nucleo so para ela, com a correcao do EkaL (KittyX FPS). As RTX continuam no vodka.exe de sempre.
 $Gtx16 = -not $Larp -and $placa.Name -match '\bGTX\s*16\d\d' -and $placa.Name -notmatch 'RTX' -and
