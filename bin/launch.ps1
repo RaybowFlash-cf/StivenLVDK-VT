@@ -45,7 +45,7 @@ if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd aga
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default' }   # fsr_fg_version e amd_glass_prepass: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default' }   # fsr_fg_version, amd_glass_prepass e host_max_wave: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -64,6 +64,10 @@ if ($opt['stream_budget'] -notmatch '^(default|[1-9][0-9]{0,6})$') {
 # VT (VODKA make.rs:3086-3126): 0 pula o prepass de vidro, 1 tenta compilar, default = 0 no AMD.
 if ($opt['amd_glass_prepass'] -notin 'default', '0', '1') {
     throw "${ini}: amd_glass_prepass is default, 0 or 1, not $($opt['amd_glass_prepass'])"
+}
+# VT (VODKA apps/larp/src/translate.rs:225-227): 32 = traduz como wave de 32 lanes (mitigacao da RX 7600).
+if ($opt['host_max_wave'] -notin 'default', '32', '64') {
+    throw "${ini}: host_max_wave is default, 32 or 64, not $($opt['host_max_wave'])"
 }
 
 # Only these switches: none taken over from the shell this is started in.
@@ -131,6 +135,9 @@ if ($Larp) {
     try { $vtRamGb = [Math]::Ceiling((Get-CimInstance Win32_ComputerSystem -Property TotalPhysicalMemory).TotalPhysicalMemory / 1GB) } catch {}
     $vtWorkers = [Math]::Min([Environment]::ProcessorCount, $(if ($vtRamGb -le 16) { 4 } elseif ($vtRamGb -le 24) { 6 } else { 8 }))
     if ($vtWorkers -gt 0) { $env:LARP_PIPELINE_WORKERS = [string]$vtWorkers }
+    # VT (VODKA apps/larp/src/translate.rs:225-227): forca a traducao para wave de N lanes; 32 e a
+    # mitigacao registrada na RX 7600 (docs\VODKA-EVIDENCIA-2026-12-16.md). Sem valor, vale o device.
+    if ($opt['host_max_wave'] -ne 'default') { $env:LARP_HOST_MAX_WAVE = $opt['host_max_wave'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = 'pt-BR'
