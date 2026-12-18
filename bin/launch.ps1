@@ -114,6 +114,10 @@ if ($Larp) {
     # das copias pendentes por padrao; sem essa ordem o D3D12 acusa a mensagem 1047 (copia e
     # mapeamento do mesmo recurso fora de ordem). O larp.exe 4.7.3 conhece a chave.
     $env:LARP_TILES_AFTER_COPIES = '1'
+    # VT (VODKA pipeline/compiler_guard.rs:1-2 e :95-114): no AMD nativo o compile de PSO roda
+    # dentro de SEH - uma falha de leitura no amdxc64.dll vira erro de criacao de pipeline em vez
+    # de derrubar o processo. Ausente ja e ligado em AMD no VODKA; explicitamos para o 4.7.3.
+    $env:LARP_COMPILER_GUARD = '1'
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = 'pt-BR'
