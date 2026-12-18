@@ -110,6 +110,10 @@ if ($Larp) {
     # VT: workaround AMD documentado no VODKA (README): o shader de vidro dos carros e compilado por padrao
     # nas RX 7000 e alguns drivers travam nele. Na nossa RX 7600 isso derrubou a GPU varias vezes; 0 = pular.
     $env:LARP_AMD_GLASS_PREPASS = '0'
+    # VT (VODKA host.rs:354-360 e :11023-11034): na AMD, novos mapeamentos de tile vao atras
+    # das copias pendentes por padrao; sem essa ordem o D3D12 acusa a mensagem 1047 (copia e
+    # mapeamento do mesmo recurso fora de ordem). O larp.exe 4.7.3 conhece a chave.
+    $env:LARP_TILES_AFTER_COPIES = '1'
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = 'pt-BR'
