@@ -45,7 +45,7 @@ if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd aga
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default' }   # fsr_fg_version: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default' }   # fsr_fg_version e amd_glass_prepass: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -60,6 +60,10 @@ if ($opt['frame_rate'] -notin '30', '40', '60') {
 }
 if ($opt['stream_budget'] -notmatch '^(default|[1-9][0-9]{0,6})$') {
     throw "${ini}: stream_budget is default or a number of MB (as 2000), not $($opt['stream_budget'])"
+}
+# VT (VODKA make.rs:3086-3126): 0 pula o prepass de vidro, 1 tenta compilar, default = 0 no AMD.
+if ($opt['amd_glass_prepass'] -notin 'default', '0', '1') {
+    throw "${ini}: amd_glass_prepass is default, 0 or 1, not $($opt['amd_glass_prepass'])"
 }
 
 # Only these switches: none taken over from the shell this is started in.
@@ -109,7 +113,8 @@ if ($Larp) {
     # ETAPA 80: nucleo do Larp (AMD). Os shaders dele nao servem no VODKA: cache em outra pasta. Saves e settings.ini sao os mesmos.
     # VT: workaround AMD documentado no VODKA (README): o shader de vidro dos carros e compilado por padrao
     # nas RX 7000 e alguns drivers travam nele. Na nossa RX 7600 isso derrubou a GPU varias vezes; 0 = pular.
-    $env:LARP_AMD_GLASS_PREPASS = '0'
+    # options.ini amd_glass_prepass = 1 tenta compilar (VODKA make.rs:3086-3126); default mantem 0.
+    $env:LARP_AMD_GLASS_PREPASS = if ($opt['amd_glass_prepass'] -eq 'default') { '0' } else { $opt['amd_glass_prepass'] }
     # VT (VODKA host.rs:354-360 e :11023-11034): na AMD, novos mapeamentos de tile vao atras
     # das copias pendentes por padrao; sem essa ordem o D3D12 acusa a mensagem 1047 (copia e
     # mapeamento do mesmo recurso fora de ordem). O larp.exe 4.7.3 conhece a chave.
