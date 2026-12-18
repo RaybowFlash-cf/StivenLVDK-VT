@@ -107,6 +107,9 @@ if (Test-Path $setIni) {
 }
 if ($Larp) {
     # ETAPA 80: nucleo do Larp (AMD). Os shaders dele nao servem no VODKA: cache em outra pasta. Saves e settings.ini sao os mesmos.
+    # VT: workaround AMD documentado no VODKA (README): o shader de vidro dos carros e compilado por padrao
+    # nas RX 7000 e alguns drivers travam nele. Na nossa RX 7600 isso derrubou a GPU varias vezes; 0 = pular.
+    $env:LARP_AMD_GLASS_PREPASS = '0'
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = 'pt-BR'
