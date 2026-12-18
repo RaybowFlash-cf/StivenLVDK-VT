@@ -118,6 +118,14 @@ if ($Larp) {
     # dentro de SEH - uma falha de leitura no amdxc64.dll vira erro de criacao de pipeline em vez
     # de derrubar o processo. Ausente ja e ligado em AMD no VODKA; explicitamos para o 4.7.3.
     $env:LARP_COMPILER_GUARD = '1'
+    # VT (VODKA pipeline/make.rs:3149-3160): o compilador AMD pode crashar com mais de 8 jobs em
+    # voo, e cada worker ocupa 400-600 MB. Com valor explicito o VODKA retorna antes do proprio
+    # teto (o "asked" ignora o cap), entao o teto e calculado aqui: nucleos logicos, cortados
+    # pela RAM (16 GB = 4, 24 GB = 6, acima = 8). Em 4c/4t da 4, igual ao que ja se usava.
+    $vtRamGb = 16
+    try { $vtRamGb = [Math]::Ceiling((Get-CimInstance Win32_ComputerSystem -Property TotalPhysicalMemory).TotalPhysicalMemory / 1GB) } catch {}
+    $vtWorkers = [Math]::Min([Environment]::ProcessorCount, $(if ($vtRamGb -le 16) { 4 } elseif ($vtRamGb -le 24) { 6 } else { 8 }))
+    if ($vtWorkers -gt 0) { $env:LARP_PIPELINE_WORKERS = [string]$vtWorkers }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = 'pt-BR'
