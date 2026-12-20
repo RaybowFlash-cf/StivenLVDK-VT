@@ -145,7 +145,12 @@ if ($Gtx16) {   # ETAPA 113
 $env:LARP_PROMPTS = 'auto'
 # ETAPA 40: cores do StivenLVDK (preto e rosa) no F9 (HUD), no F10 (menu) e no aviso "Compiling pipelines".
 # Formato do VODKA: preset base + cores trocadas, separados por ';'. Para voltar ao laranja do VODKA, apague a linha.
-$env:LARP_OVERLAY_THEME = 'obsidian;bg=#0B0B0F;bg-elevated=#121218;surface=#18141A;surface-hover=#24161F;border=#2A2A36;border-strong=#5A2440;fg=#F2F2F5;fg-muted=#A3A3B5;fg-subtle=#7C7C8E;accent=#FF2E88'
+# VT (VODKA-RDNA-LAUNCHER.md:192): o larp.exe 4.7.3 nao le LARP_OVERLAY_THEME (LARP-AMD-ENV-AUDIT.md:486);
+# no caminho AMD ele nao e setado. O visual do 4.7.3 e LARP_PANEL_COLOR/CORNER/OPACITY (auditoria L720-723),
+# mas os valores aceitos sao presets nomeados (black/plum/graphite/navy/petrol/forest/wine/violet/brown/midnight,
+# canto top-left/... e opacidade em %), sem cor de destaque: o rosa #FF2E88 nao e reproduzivel por elas,
+# entao o caminho AMD fica com o padrao do nucleo.
+if (-not $Larp) { $env:LARP_OVERLAY_THEME = 'obsidian;bg=#0B0B0F;bg-elevated=#121218;surface=#18141A;surface-hover=#24161F;border=#2A2A36;border-strong=#5A2440;fg=#F2F2F5;fg-muted=#A3A3B5;fg-subtle=#7C7C8E;accent=#FF2E88' }
 # $env:LARP_TRAINER = '1'          # ETAPA 39: o VODKA nao tem esta chave
 # ETAPA 100: o nosso vodka.exe le a "resolution" do settings.ini, e ela tambem muda no F10. LARP_RESOLUTION nao e mais usada
 # (ela travava a linha no F10); STIVENLVDK_RESOLUTION so avisa o tamanho cedo, para as resolucoes 16:10.
@@ -209,7 +214,7 @@ if ($Larp) {
     # Nao muda pipeline nenhum, so a filtragem das texturas.
     if ($opt['anisotropy'] -ne 'default') { $env:LARP_ANISOTROPY = $opt['anisotropy'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
-    Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
+    Remove-Item env:LARP_DLSS_PRESET, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini (o LARP_OVERLAY_THEME nem chega aqui: so e setado fora da AMD)
     $env:LARP_LANGUAGE = 'pt-BR'
     # ETAPA 111: sobras do nucleo AMD ate a v3.7, que nao combinam com os shaders do 4.7.3 (quem atualiza copiando por cima)
     foreach ($s in '6871d6e4b3ac9a10', '926c46bab3b86bd6') { Remove-Item -LiteralPath (Join-Path $bin "larp-amd\shader-replace\$s.compute.interface") -ErrorAction SilentlyContinue }
