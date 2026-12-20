@@ -45,7 +45,7 @@ if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd aga
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred e mem_log: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log e anisotropy: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -105,6 +105,10 @@ if ($opt['d3d12_dred'] -notin 'default', '1', 'hw') {
 # VT (Bogdy crates/bogdy-gpu/src/hostmem.rs:387): 1 liga a linha periodica de memoria no log (so o valor exato 1 liga).
 if ($opt['mem_log'] -notin 'default', '0', '1') {
     throw "${ini}: mem_log is default, 0 or 1, not $($opt['mem_log'])"
+}
+# VT (Bogdy crates/bogdy-gpu/src/sampler.rs:75-89): anisotropia minima dos samplers lineares, 0 = a do jogo, 2/4/8/16.
+if ($opt['anisotropy'] -notin 'default', '0', '2', '4', '8', '16') {
+    throw "${ini}: anisotropy is default, 0, 2, 4, 8 or 16, not $($opt['anisotropy'])"
 }
 
 # Only these switches: none taken over from the shell this is started in.
@@ -201,6 +205,9 @@ if ($Larp) {
     if ($opt['d3d12_dred'] -ne 'default') { $env:LARP_D3D12_DRED = $opt['d3d12_dred'] }
     # VT (Bogdy hostmem.rs:382-387): linha periodica de memoria (heaps, texturas, copias) no play.log. So log.
     if ($opt['mem_log'] -eq '1') { $env:LARP_MEM_LOG = '1' }
+    # VT (Bogdy sampler.rs:75-89): anisotropia minima dos samplers lineares do jogo (0 = a do proprio jogo).
+    # Nao muda pipeline nenhum, so a filtragem das texturas.
+    if ($opt['anisotropy'] -ne 'default') { $env:LARP_ANISOTROPY = $opt['anisotropy'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = 'pt-BR'
