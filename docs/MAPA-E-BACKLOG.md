@@ -539,3 +539,13 @@ foreach ($n in 'launcher.ps1','launch.ps1','placa.ps1','graficos-avancados.txt')
 # duplicatas no settings.ini
 Select-String -Path 'E:\GTA6-PC\StivenLVDK\completo\StivenLVDK\data\7952987A\settings.ini' -Pattern '^\s*([A-Za-z0-9_]+)\s*=' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Group-Object | Where-Object Count -gt 1
 ```
+
+---
+
+## 7. Pipelines-list e rota de teste (avaliação de 2026-12-20)
+
+Fonte: `VODKA-RDNA-LAUNCHER.md` §7 e §8. Nenhum dos dois foi implementado nesta rodada: o custo não cabe numa mudança barata de launcher.
+
+- **`pipelines-list` (encurtar o primeiro start).** O fork só embarca o README; a lista em si (`created-pipelines.bin` + `quad-pipelines.txt`) tem de ser gerada numa run real nossa, com cache limpo, até o mundo carregar, e depois empacotada. Compilar ~23.500 pipelines custa ~10 minutos no primeiro start, então o ganho é real, mas a produção exige uma run completa descartável e um `build-release.ps1` que não temos. Fica no backlog como P1 (junto do warm-up, P1-6).
+- **`test-route.ps1` (medir mudanças sem ruído).** A ferramenta do fork usa `LARP_INPUT_SCRIPT` (existe no 4.7.3, auditoria L253), `LARP_INPUT_SCRIPT_OUT` e `LARP_INPUT_RECORD` (não constam no 4.7.3), uma save congelada e `scene.ini` por cena. Portar só a parte que funciona exigiria reescrever a captura de frame times e o player de input, além de fixar uma save de referência: é refactor grande, não um ajuste de launcher. Backlog como P1 de processo.
+- **Decisão:** registrados no backlog; nenhuma mudança de código nesta rodada.
