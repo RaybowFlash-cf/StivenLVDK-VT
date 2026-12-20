@@ -13,7 +13,8 @@ $releasesUrl = 'https://github.com/Stiven0101/StivenLVDK/releases/latest'
 $discordUrl = 'https://discord.gg/ABzZbmVeUZ'   # ETAPA 98: convite que nao expira
 
 $state = @{ console = 'S'; mode = 'dlss'; mult = '4x'; preset = 'A' }
-if (Test-Path $stateFile) {
+$stateSaved = Test-Path $stateFile
+if ($stateSaved) {
     try { (Get-Content $stateFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $state[$_.Name] = $_.Value } } catch {}
 }
 
@@ -1003,6 +1004,21 @@ $adrenalin = if ($env:STIVENLARP_LAUNCHER_FAKE_ADRENALIN) { $env:STIVENLARP_LAUN
     elseif ($gpu.Amd) { Get-AdrenalinVersion $gpu.Name } else { $null }
 $driverWarn = if ($adrenalin) { Test-AdrenalinDriver $adrenalin } else { $null }
 if ($driverWarn) { $win.FindName('DriverWarnText').Text = $driverWarn; $win.FindName('DriverWarn').Visibility = 'Visible' }
+# VT (vodka-rdna presets.rs:57-74; VODKA-RDNA-LAUNCHER.md item 2): modelo de VRAM "Trim to fit".
+# O preset liberado e o maior cujo piso cabe no hardware: Medium pede 7 GiB de VRAM e 15 GiB de RAM,
+# High 11 GiB, Ultra 15 GiB + 30 GiB. Com 8 GB de VRAM e 16 GB de RAM sobra o Medium -> Series S.
+# (16 GB de RAM reporta ~15,8 GiB, por isso o piso e 15.)
+function Get-VramTier([double]$vramGb, [double]$ramGb) {
+    if ($vramGb -ge 15 -and $ramGb -ge 30) { return 'Ultra' }
+    if ($vramGb -ge 11 -and $ramGb -ge 15) { return 'High' }
+    if ($vramGb -ge 7 -and $ramGb -ge 15) { return 'Medium' }
+    return 'Low'
+}
+$ramGb = 0
+try { $ramGb = [math]::Round((Get-CimInstance Win32_ComputerSystem -Property TotalPhysicalMemory -ErrorAction Stop).TotalPhysicalMemory / 1GB, 1) } catch {}
+$vramGb = if ($env:STIVENLARP_LAUNCHER_FAKE_VRAM) { [double]$env:STIVENLARP_LAUNCHER_FAKE_VRAM } else { Get-GpuVramGb $gpu.Name }
+$hwTier = Get-VramTier $vramGb $ramGb
+$hwConsole = if ($hwTier -in 'High', 'Ultra') { 'X' } else { 'S' }
 # ETAPA 74: o VODKA so da suporte a NVIDIA. Se o Windows nao disser o nome da placa, nao avisa.
 $gpuUnsupported = [bool]$gpu.Name -and -not $gpu.Nvidia -and -not $gpu.Amd
 # ETAPA 80: placa AMD abre o nucleo do Larp (bin\larp-amd\larp.exe) em vez do VODKA. Geradores: MVFG (ate 6x) e FSR (2x).
@@ -1011,6 +1027,9 @@ if ($gpu.Amd) {
     # FSR de upscale com a GERACAO DE QUADROS DESLIGADA (a FG e o gatilho do device-hung 0x887A0006),
     # texturas 2 niveis abaixo e stream budget 2000 (gravados uma vez no settings.ini/options.ini mais abaixo).
     if (-not $state.amd_profile) { $state.mode = 'fsr'; $state.mult = '2x'; $state.fg = 'off'; $state.amd_profile = $true }
+    # VT: primeira abertura usa o console que o modelo de VRAM libera (8 GB + 16 GB -> Medium/Series S);
+    # depois vale sempre a escolha da pessoa, gravada no launcher.json.
+    if (-not $stateSaved) { $state.console = $hwConsole; $ui.Status.Text = "VRAM: $vramGb GB e $ramGb GB de RAM -> preset $hwTier, Series $hwConsole." }
     $win.FindName('FgRecommendation').Text = 'Recomendado: desligada'
     # VT: nosso build de performance do nucleo AMD e opcional - se estiver no pacote, ele e usado; o larp.exe original fica.
     $larpPerf = Test-Path (Join-Path $bin 'larp-amd\larp-perf.exe')

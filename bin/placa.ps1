@@ -100,3 +100,23 @@ function Test-AdrenalinDriver([string]$version) {
     if ($have -ge (ConvertTo-DrVersion $min)) { return $null }
     "O driver AMD Adrenalin instalado e o $version, anterior ao $min verificado com este nucleo. Atualize o Adrenalin pelo site da AMD. O jogo abre igual: isto e so um aviso."
 }
+
+# VT (vodka-rdna vram-model.json, presets.rs:57-74): VRAM da placa em GiB, para o modelo "Trim to fit".
+# O AdapterRAM do WMI satura em 4 GB; o tamanho real esta em HardwareInformation.qwMemorySize, na
+# mesma subchave de registro da placa. Sem isso, cai no AdapterRAM (aproximado).
+function Get-GpuVramGb([string]$gpuName) {
+    $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    try {
+        foreach ($key in @(Get-ChildItem $base -ErrorAction SilentlyContinue)) {
+            $p = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue
+            if (-not $p -or -not $p.DriverDesc) { continue }
+            if ($gpuName -and $p.DriverDesc -ne $gpuName) { continue }
+            $bytes = [int64]$p.'HardwareInformation.qwMemorySize'
+            if ($bytes -gt 0) { return [math]::Round($bytes / 1GB, 1) }
+        }
+        $cim = Get-CimInstance Win32_VideoController -ErrorAction Stop |
+            Where-Object { ($gpuName -and $_.Name -eq $gpuName) -or (-not $gpuName) } | Select-Object -First 1
+        if ($cim -and $cim.AdapterRAM -gt 0) { return [math]::Round([int64]$cim.AdapterRAM / 1GB, 1) }
+    } catch { }
+    return 0
+}
