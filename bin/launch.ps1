@@ -45,7 +45,7 @@ if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd aga
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads e bvh_fences: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences e coherent_views: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -76,6 +76,10 @@ if ($opt['no_live_quads'] -notin 'default', '0', '1') {
 # VT (VODKA emit/lower.rs:3099-3102): 0 desliga o fence de memoria nos atomicos do BVH, default = padrao da placa.
 if ($opt['bvh_fences'] -notin 'default', '0', '1') {
     throw "${ini}: bvh_fences is default, 0 or 1, not $($opt['bvh_fences'])"
+}
+# VT (VODKA emit/lower.rs:3092-3096): 0 desliga a marcacao de UAVs coerentes entre dispatches, default = padrao da placa.
+if ($opt['coherent_views'] -notin 'default', '0', '1') {
+    throw "${ini}: coherent_views is default, 0 or 1, not $($opt['coherent_views'])"
 }
 
 # Only these switches: none taken over from the shell this is started in.
@@ -152,6 +156,9 @@ if ($Larp) {
     # VT (VODKA emit/lower.rs:3099-3102): na AMD os atomicos do construtor de BVH passam depois de um fence de
     # memoria do device (port do larp-amd). Ja vem ligado; 0 desliga so para diagnostico.
     if ($opt['bvh_fences'] -ne 'default') { $env:LARP_BVH_FENCES = $opt['bvh_fences'] }
+    # VT (VODKA emit/lower.rs:3092-3096): UAVs de compute que trocam dados entre dispatches sao marcados
+    # coerentes (larp #1119). Ja vem ligado na AMD; 0 desliga so para diagnostico.
+    if ($opt['coherent_views'] -ne 'default') { $env:LARP_COHERENT_VIEWS = $opt['coherent_views'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = 'pt-BR'
