@@ -45,7 +45,7 @@ if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd aga
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held e cold_skip: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip e d3d12_dred: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -96,6 +96,11 @@ if ($opt['opt_release_held'] -notin 'default', '0', '1') {
 # VT (Bogdy crates/bogdy-gpu/src/shadow.rs:932): 1 salta paginas frias (sem escrita desde o ultimo refresh), alt alterna, 0 desliga, default = nao mexe.
 if ($opt['cold_skip'] -notin 'default', '0', '1', 'alt') {
     throw "${ini}: cold_skip is default, 0, 1 or alt, not $($opt['cold_skip'])"
+}
+# VT (Bogdy crates/bogdy-gpu/src/host.rs:3908-3927): 1 (ou hw) liga o relatorio DRED de device removed;
+# so a PRESENCA da variavel ja marca o pedido, por isso 0 nao e aceito - deixe a chave fora para nao pedir.
+if ($opt['d3d12_dred'] -notin 'default', '1', 'hw') {
+    throw "${ini}: d3d12_dred is default, 1 or hw, not $($opt['d3d12_dred'])"
 }
 
 # Only these switches: none taken over from the shell this is started in.
@@ -187,6 +192,9 @@ if ($Larp) {
     # VT (Bogdy shadow.rs:932-944): refresh de sombras pula trechos sem escrita desde o ultimo passe; no Bogdy vem
     # ligado, aqui so quando o options pedir (0 desliga, alt alterna).
     if ($opt['cold_skip'] -ne 'default') { $env:LARP_COLD_SKIP = $opt['cold_skip'] }
+    # VT (Bogdy host.rs:3908-3927): a proxima partida traz os dados DRED (comando que falhou) se a GPU cair.
+    # Diagnostico apenas: nao muda o desenho. Tirar a chave do options.ini desliga.
+    if ($opt['d3d12_dred'] -ne 'default') { $env:LARP_D3D12_DRED = $opt['d3d12_dred'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = 'pt-BR'
