@@ -45,7 +45,7 @@ if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd aga
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences e coherent_views: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views e heap_first_lane: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -80,6 +80,10 @@ if ($opt['bvh_fences'] -notin 'default', '0', '1') {
 # VT (VODKA emit/lower.rs:3092-3096): 0 desliga a marcacao de UAVs coerentes entre dispatches, default = padrao da placa.
 if ($opt['coherent_views'] -notin 'default', '0', '1') {
     throw "${ini}: coherent_views is default, 0 or 1, not $($opt['coherent_views'])"
+}
+# VT (VODKA emit/lower.rs:3105-3110): 0 desliga a leitura first-lane + broadcast do indice de descritor, default = padrao da placa.
+if ($opt['heap_first_lane'] -notin 'default', '0', '1') {
+    throw "${ini}: heap_first_lane is default, 0 or 1, not $($opt['heap_first_lane'])"
 }
 
 # Only these switches: none taken over from the shell this is started in.
@@ -159,6 +163,9 @@ if ($Larp) {
     # VT (VODKA emit/lower.rs:3092-3096): UAVs de compute que trocam dados entre dispatches sao marcados
     # coerentes (larp #1119). Ja vem ligado na AMD; 0 desliga so para diagnostico.
     if ($opt['coherent_views'] -ne 'default') { $env:LARP_COHERENT_VIEWS = $opt['coherent_views'] }
+    # VT (VODKA emit/lower.rs:3105-3110): indice de descritor uniforme nao-constante vira leitura first-lane +
+    # broadcast. Ja vem ligado na AMD; 0 desliga so para diagnostico.
+    if ($opt['heap_first_lane'] -ne 'default') { $env:LARP_HEAP_FIRST_LANE = $opt['heap_first_lane'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = 'pt-BR'
