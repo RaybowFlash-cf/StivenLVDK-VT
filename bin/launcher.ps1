@@ -319,6 +319,16 @@ if (Test-Path $stateFile) {
             </StackPanel>
           </Border>
 
+          <!-- VT (vodka-rdna presets.rs:13-15): aviso de driver Adrenalin anterior ao 26.11.2.
+               Nao existe aba "Sistema": este e o mesmo lugar dos outros avisos de sistema (memoria, placa).
+               So avisa: o JOGAR nunca e bloqueado por isso. -->
+          <Border x:Name="DriverWarn" Background="#2A230F" BorderBrush="#E8C547" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,0,0,14" Visibility="Collapsed">
+            <StackPanel>
+              <TextBlock Text="Driver AMD: atenção antes de jogar" FontSize="15" FontWeight="SemiBold" Foreground="#F2D465"/>
+              <TextBlock x:Name="DriverWarnText" Style="{StaticResource Hint}" FontSize="13"/>
+            </StackPanel>
+          </Border>
+
           <!-- ETAPA 95: teclas dentro do jogo. O F9 tem tres toques nos dois nucleos: FPS, painel completo, desligado -->
           <Border Background="#120E12" BorderBrush="#2E1824" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,14">
             <Grid>
@@ -987,6 +997,12 @@ if (-not $gpu.Nvidia) {
     $ui.ModeDlss.IsEnabled = $false
     $ui.ModeDlss.ToolTip = "O MFG Super Motion usa o DLSS da NVIDIA. Sua placa: $($gpu.Name)."
 }
+# VT (vodka-rdna presets.rs:13-15, pcsetup/rdna.rs:108-134): com Adrenalin anterior ao 26.11.2, avisa.
+# So avisa: o JOGAR continua liberado. STIVENLARP_LAUNCHER_FAKE_ADRENALIN forca uma versao para testar.
+$adrenalin = if ($env:STIVENLARP_LAUNCHER_FAKE_ADRENALIN) { $env:STIVENLARP_LAUNCHER_FAKE_ADRENALIN }
+    elseif ($gpu.Amd) { Get-AdrenalinVersion $gpu.Name } else { $null }
+$driverWarn = if ($adrenalin) { Test-AdrenalinDriver $adrenalin } else { $null }
+if ($driverWarn) { $win.FindName('DriverWarnText').Text = $driverWarn; $win.FindName('DriverWarn').Visibility = 'Visible' }
 # ETAPA 74: o VODKA so da suporte a NVIDIA. Se o Windows nao disser o nome da placa, nao avisa.
 $gpuUnsupported = [bool]$gpu.Name -and -not $gpu.Nvidia -and -not $gpu.Amd
 # ETAPA 80: placa AMD abre o nucleo do Larp (bin\larp-amd\larp.exe) em vez do VODKA. Geradores: MVFG (ate 6x) e FSR (2x).

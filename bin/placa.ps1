@@ -60,3 +60,43 @@ function Select-Gpu($list) {
         else { '', @() }
     @{ Vendor = $vendor; Name = (@($pick | ForEach-Object { $_.Name } | Select-Object -Unique) -join ' / ') }
 }
+
+# VT (vodka-rdna hardware.rs:223-272): a versao do Adrenalin vem do RadeonSoftwareVersion gravado
+# na subchave da placa em HKLM\...\Class\{4d36e968...} (a mesma que tem o DriverDesc), com reserva
+# em HKLM\SOFTWARE\AMD\CN. Leitura de registro apenas; nada e alterado.
+function ConvertTo-DrVersion([string]$raw) {
+    $m = [regex]::Match(([string]$raw).Trim(), '^(\d+)\.(\d+)(?:\.(\d+))?')
+    if (-not $m.Success) { return $null }
+    $p3 = if ($m.Groups[3].Success) { [int]$m.Groups[3].Value } else { 0 }
+    [version]"$($m.Groups[1].Value).$($m.Groups[2].Value).$p3"
+}
+
+function Get-AdrenalinVersion([string]$gpuName) {
+    $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    $best = $null; $matched = $null
+    foreach ($key in @(Get-ChildItem $base -ErrorAction SilentlyContinue)) {
+        $p = Get-ItemProperty $key.PSPath -ErrorAction SilentlyContinue
+        if (-not $p -or -not $p.RadeonSoftwareVersion) { continue }
+        $v = ConvertTo-DrVersion $p.RadeonSoftwareVersion
+        if (-not $v) { continue }
+        if ($gpuName -and $p.DriverDesc -eq $gpuName -and (-not $matched -or $v -gt $matched.Version)) {
+            $matched = @{ Version = $v; Text = [string]$p.RadeonSoftwareVersion }
+        }
+        if (-not $best -or $v -gt $best.Version) { $best = @{ Version = $v; Text = [string]$p.RadeonSoftwareVersion } }
+    }
+    $pick = if ($matched) { $matched } elseif ($best) { $best } else {
+        $raw = (Get-ItemProperty 'HKLM:\SOFTWARE\AMD\CN' -Name RadeonSoftwareVersion -ErrorAction SilentlyContinue).RadeonSoftwareVersion
+        if ($raw) { @{ Version = (ConvertTo-DrVersion $raw); Text = [string]$raw } } else { $null }
+    }
+    if ($pick -and $pick.Version) { $pick.Text } else { $null }
+}
+
+# VT (vodka-rdna presets.rs:13-15): minimo verificado 26.11.2. Devolve o texto do aviso quando o
+# driver e anterior, ou $null quando esta ok / nao deu para ler. Nunca bloqueia o JOGAR.
+function Test-AdrenalinDriver([string]$version) {
+    $min = '26.11.2'
+    $have = ConvertTo-DrVersion $version
+    if (-not $have) { return $null }
+    if ($have -ge (ConvertTo-DrVersion $min)) { return $null }
+    "O driver AMD Adrenalin instalado e o $version, anterior ao $min verificado com este nucleo. Atualize o Adrenalin pelo site da AMD. O jogo abre igual: isto e so um aviso."
+}
