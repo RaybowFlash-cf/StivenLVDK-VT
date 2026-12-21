@@ -1255,7 +1255,7 @@ if (-not $gpu.Nvidia) {
 $adrenalin = if ($env:STIVENLARP_LAUNCHER_FAKE_ADRENALIN) { $env:STIVENLARP_LAUNCHER_FAKE_ADRENALIN }
     elseif ($gpu.Amd) { Get-AdrenalinVersion $gpu.Name } else { $null }
 $driverWarn = if ($adrenalin) { Test-AdrenalinDriver $adrenalin } else { $null }
-if ($driverWarn) { $win.FindName('DriverWarnText').Text = $driverWarn; $win.FindName('DriverWarn').Visibility = 'Visible' }
+if ($driverWarn) { if ($win.FindName('DriverWarn')) { $win.FindName('DriverWarnText').Text = $driverWarn; $win.FindName('DriverWarn').Visibility = 'Visible' } else { Write-Host "AVISO: $driverWarn" -ForegroundColor Yellow; try { $ui.Status.Text = "AVISO: $driverWarn" } catch {} } }
 # VT (vodka-rdna presets.rs:57-74; VODKA-RDNA-LAUNCHER.md item 2): modelo de VRAM "Trim to fit".
 # O preset liberado e o maior cujo piso cabe no hardware: Medium pede 7 GiB de VRAM e 15 GiB de RAM,
 # High 11 GiB, Ultra 15 GiB + 30 GiB. Com 8 GB de VRAM e 16 GB de RAM sobra o Medium -> Series S.
@@ -1282,7 +1282,7 @@ if ($gpu.Amd) {
     # VT: primeira abertura usa o console que o modelo de VRAM libera (8 GB + 16 GB -> Medium/Series S);
     # depois vale sempre a escolha da pessoa, gravada no launcher.json.
     if (-not $stateSaved) { $state.console = $hwConsole; $ui.Status.Text = "VRAM: $vramGb GB e $ramGb GB de RAM -> preset $hwTier, Series $hwConsole." }
-    $win.FindName('FgRecommendation').Text = 'Recomendado: desligada'
+    if ($win.FindName('FgRecommendation')) { $win.FindName('FgRecommendation').Text = 'Recomendado: desligada' }
     # VT: nosso build de performance do nucleo AMD e opcional - se estiver no pacote, ele e usado; o larp.exe original fica.
     $larpPerf = Test-Path (Join-Path $bin 'larp-amd\larp-perf.exe')
     $win.FindName('GpuWarnTitle').Text = 'Placa AMD: o jogo abre com o núcleo do Larp (em teste)'
@@ -1428,7 +1428,7 @@ function Test-MemoryReady {
     } catch { return $null }
 }
 $memWarn = Test-MemoryReady
-if ($memWarn) { $win.FindName('MemoryWarnText').Text = $memWarn; $win.FindName('MemoryWarn').Visibility = 'Visible' }
+if ($memWarn) { if ($win.FindName('MemoryWarn')) { $win.FindName('MemoryWarnText').Text = $memWarn; $win.FindName('MemoryWarn').Visibility = 'Visible' } else { Write-Host "AVISO: $memWarn" -ForegroundColor Yellow; try { $ui.Status.Text = "AVISO: $memWarn" } catch {} } }
 
 $guide = $win.FindName('Guide')
 if (-not $state.guide_seen) { $guide.Visibility = 'Visible' }
