@@ -1,4 +1,4 @@
-# Starts the game with the program in this folder, in its window, and waits for it to end. Started by
+﻿# Starts the game with the program in this folder, in its window, and waits for it to end. Started by
 # the StivenLVDK launcher (bin\launcher.ps1) or series-x/s-mvfg6x.cmd. -SeriesS: Xbox Series S;
 # -Sm86 / -NativeFg / -Mvfg: frame generator mode; -Intro keeps the game's intro video.
 #
@@ -8,7 +8,16 @@
 # each launch).
 # ETAPA 39 (2026-12-10): o nucleo agora e o VODKA (bin\vodka.exe, github.com/skuza-oss/vodka, GPL-3.0),
 # fork do larp. O larp 1.2.4 foi para antigos\larp-1.2.4. O VODKA nao tem MVFG e vai ate 4x.
-param([switch]$Intro, [switch]$SeriesS, [switch]$Mvfg, [switch]$Sm86, [switch]$NativeFg, [switch]$Larp)
+param([switch]$Intro, [switch]$SeriesS, [switch]$Mvfg, [switch]$Sm86, [switch]$NativeFg, [switch]$Larp,
+    [switch]$SemJanela   # v4.0: aberto pelo launcher, sem a janela preta: os erros aparecem em um aviso
+)
+# v4.0: sem a janela, quem le o erro e o jogador, no aviso
+function Show-Aviso([string]$texto) {
+    if (-not $SemJanela) { return }
+    Add-Type -AssemblyName PresentationFramework
+    [void][Windows.MessageBox]::Show($texto, 'StivenLVDK', 'OK', 'Warning')
+}
+trap { Show-Aviso "O jogo não abriu.`n`n$($_.Exception.Message)"; break }
 $ErrorActionPreference = 'Stop'
 $bin = $PSScriptRoot
 $here = Split-Path -Parent $bin
@@ -18,15 +27,15 @@ $here = Split-Path -Parent $bin
 . (Join-Path $bin 'placa.ps1')
 $placa = Select-Gpu @(Get-GpuList)
 if ($placa.Vendor -eq 'amd') { $Larp = $true }
-# VT: build de performance do nucleo AMD e opcional (bin\larp-amd\larp-perf.exe, SHA-256 CE8C7185...).
-# Se o arquivo nao estiver no pacote, cai no larp.exe de sempre - o original nunca e apagado nem substituido.
+# VT: build de performance do nucleo AMD e opcional (bin\larp-amd\larp-perf.exe).
+# Se o arquivo nao estiver no pacote, cai no lvdkamd.exe de sempre - o original nunca e apagado nem substituido.
 $larpPerf = Test-Path (Join-Path $bin 'larp-amd\larp-perf.exe')
-$core = if ($Larp) { if ($larpPerf) { 'larp-amd\larp-perf.exe' } else { 'larp-amd\larp.exe' } } else { 'vodka.exe' }
+$core = if ($Larp) { if ($larpPerf) { 'larp-amd\larp-perf.exe' } else { 'larp-amd\lvdkamd.exe' } } else { 'lvdknvidia.exe' }
 # ETAPA 113: a GTX serie 16 (1630, 1650, 1660) nao tem o ray tracing que o jogo usa: sombras pretas e pixels coloridos.
 # Nucleo so para ela, com a correcao do EkaL (KittyX FPS). As RTX continuam no vodka.exe de sempre.
 $Gtx16 = -not $Larp -and $placa.Name -match '\bGTX\s*16\d\d' -and $placa.Name -notmatch 'RTX' -and
-    (Test-Path (Join-Path $bin 'vodka-gtx16.exe')) -and (Test-Path (Join-Path $bin 'shader-replace-gtx16'))
-if ($Gtx16) { $core = 'vodka-gtx16.exe' }
+    (Test-Path (Join-Path $bin 'lvdkgtx.exe')) -and (Test-Path (Join-Path $bin 'shader-replace-gtx16'))
+if ($Gtx16) { $core = 'lvdkgtx.exe' }
 # ETAPA 26: sem o vodka.exe, quase sempre e o codigo-fonte do GitHub (Code > Download ZIP) no lugar do pacote da Release.
 if (-not (Test-Path (Join-Path $bin $core))) {
     Write-Host ''
@@ -35,6 +44,7 @@ if (-not (Test-Path (Join-Path $bin $core))) {
     Write-Host '  https://github.com/Stiven0101/StivenLVDK/releases/latest' -ForegroundColor Cyan
     Write-Host '  (o "Source code" e o botao Code > Download ZIP nao trazem o jogo pronto.)'
     Write-Host ''
+    Show-Aviso "Falta o arquivo bin\$core nesta pasta.`n`nExtraia o pacote inteiro do StivenLVDK de novo, sem tirar nada de dentro da pasta."
     exit 1
 }
 $gameFile = Join-Path $here 'game-dir.txt'
@@ -42,6 +52,12 @@ if (-not (Test-Path $gameFile)) { throw 'no game-dir.txt: run configure.cmd firs
 $gameDir = (Get-Content $gameFile -TotalCount 1).Trim()
 $title = Join-Path $gameDir 'game_scarlett_master.exe'
 if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd again" }
+# v4.0: o TrueKeys (mod na pasta do jogo) impede o mouse de girar a camera
+$trueKeys = ''
+if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
+    try { . (Join-Path $bin 'truekeys.ps1'); $trueKeys = Disable-LvdkTrueKeys $gameDir } catch { $trueKeys = "TrueKeys: $($_.Exception.Message)" }
+    if ($trueKeys) { Write-Host $trueKeys }
+}
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
@@ -58,8 +74,8 @@ if (Test-Path $ini) {
 if ($opt['frame_rate'] -notin '30', '40', '60') {
     throw "${ini}: frame_rate is 30, 40 or 60, not $($opt['frame_rate'])"
 }
-if ($opt['stream_budget'] -notmatch '^(default|[1-9][0-9]{0,6})$') {
-    throw "${ini}: stream_budget is default or a number of MB (as 2000), not $($opt['stream_budget'])"
+if ($opt['stream_budget'] -notmatch '^(default|normal|[1-9][0-9]{0,6})$') {
+    throw "${ini}: stream_budget is default, normal or a number of MB (as 2000), not $($opt['stream_budget'])"
 }
 # VT (VODKA make.rs:3086-3126): 0 pula o prepass de vidro, 1 tenta compilar, default = 0 no AMD.
 if ($opt['amd_glass_prepass'] -notin 'default', '0', '1') {
@@ -111,12 +127,45 @@ if ($opt['anisotropy'] -notin 'default', '0', '2', '4', '8', '16') {
     throw "${ini}: anisotropy is default, 0, 2, 4, 8 or 16, not $($opt['anisotropy'])"
 }
 
+# v4.0: memoria das texturas conforme a placa. So quando o options.ini esta em "default": um numero do jogador vale sempre, e "normal" desliga.
+function Get-PlacaGB([string]$nomes) {
+    $gb = 0.0
+    try {
+        $lista = @($nomes -split ' / ')
+        foreach ($k in Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0*' -ErrorAction SilentlyContinue) {
+            $v = $k.'HardwareInformation.qwMemorySize'
+            if ($null -eq $v -or $lista -notcontains [string]$k.DriverDesc) { continue }
+            if ($v -is [byte[]]) { $v = [BitConverter]::ToUInt64($v, 0) }
+            $gb = [Math]::Max($gb, [double]$v / 1GB)
+        }
+    } catch { }
+    $gb
+}
+function Get-StreamAuto([double]$gb) {
+    if ($gb -ge 9.5) { 'default' }        # 10 GB ou mais: o do jogo
+    elseif ($gb -ge 7.5) { '2600' }       # 8 GB
+    elseif ($gb -ge 5.5) { '2200' }       # 6 GB
+    elseif ($gb -ge 3.5) { '2000' }       # 4 GB
+    else { 'default' }                    # nao deu para ler, ou video integrado
+}
+$streamAuto = ''; $streamNormal = $opt['stream_budget'] -eq 'normal'
+if ($streamNormal) { $opt['stream_budget'] = 'default' }
+elseif ($opt['stream_budget'] -eq 'default' -and -not $Gtx16) {
+    $placaGB = Get-PlacaGB $placa.Name
+    $opt['stream_budget'] = Get-StreamAuto $placaGB
+    $streamAuto = " (automatico, placa de $([Math]::Round($placaGB)) GB)"
+}
 # Only these switches: none taken over from the shell this is started in.
 # VT: o que o usuario definiu no ambiente e guardado e reaplicado no fim, para nao
 # derrubar mitigacoes de driver (ex.: LARP_AMD_GLASS_PREPASS=0, que evita o
 # travamento do shader de vidro na RX 7600; LARP_SKIP_PIPELINES; LARP_KILLS_GO_ON).
 $userLarp = @{}
 Get-ChildItem env:LARP_* | ForEach-Object { $userLarp[$_.Name] = $_.Value; Remove-Item "env:$($_.Name)" }
+Get-ChildItem env:LARP_* | ForEach-Object { Remove-Item "env:$($_.Name)" }
+# v4.0: F9, F10, Mod Menu, conquistas e pipelines no idioma do launcher (bin\idiomas)
+. (Join-Path $bin 'idioma.ps1')
+$escolhaIdioma = ''; try { $escolhaIdioma = ([IO.File]::ReadAllText((Join-Path $bin 'launcher.json')) | ConvertFrom-Json).idioma } catch { }
+$env:STIVENLVDK_IDIOMA = Get-LvdkIdioma $escolhaIdioma
 $env:LARP_CACHE_DIR = Join-Path $here 'cache'
 $env:LARP_DATA_DIR = Join-Path $here 'data'
 # VT (P0-3): o limite de FPS escolhido no F10/settings.ini ganha do options.ini.
@@ -138,10 +187,18 @@ $env:LARP_PRELOAD_THREADS = '4'      # ETAPA 30/31: 4 threads compilando shaders
 # ETAPA 2: resolucao interna fina. 0.5 = performance (atual). Tire o # e teste 0.45 (mais FPS) ou 0.55 (mais nitido).
 # $env:LARP_UPSCALER_SCALE = '0.5'
 $env:LARP_DS_TRIGGERS = '1'
+# v4.0: correcao do clima (VODKA/Larp, experimental): a sequencia do clima nao fica presa depois de missoes e de carregar o save. Nao recompila shaders.
+if (-not (Test-Path -LiteralPath (Join-Path $bin 'sem-correcao-clima.txt'))) { $env:LARP_WEATHER_FIX = '1' }
+# v4.0: Rain Fix ligado por padrao. So o nucleo NVIDIA novo tem; nos outros a chave refaria o cache de shaders. O F10 ainda liga e desliga.
+if (-not $Larp -and -not $Gtx16) { $env:LARP_RAIN_FIX = '1' }
 if ($Gtx16) {   # ETAPA 113
     $env:LARP_RT = 'miss'
     $env:LARP_SHADER_REPLACE = Join-Path $bin 'shader-replace-gtx16'
-}
+    # v4.0: luz nos interiores sem ray tracing (Larp-Fall e AURA, GPL-3.0). Para desligar, crie o arquivo bin\sem-luz-interior.txt
+    $env:STIVENLVDK_AMBIENTE = $(if (Test-Path -LiteralPath (Join-Path $bin 'sem-luz-interior.txt')) { '0' } else { '0.85' })
+    # v4.0: menos memoria de video para texturas, se o jogador nao escolheu outro valor. 3200 nas de 6 GB e o numero do EkaL.
+    if ($opt['stream_budget'] -eq 'default' -and -not $streamNormal) { $opt['stream_budget'] = $(if ($placa.Name -match '1660') { '3200' } else { '2000' }) }
+} else { Remove-Item env:STIVENLVDK_AMBIENTE -ErrorAction SilentlyContinue }
 $env:LARP_PROMPTS = 'auto'
 # ETAPA 40: cores do StivenLVDK (preto e rosa) no F9 (HUD), no F10 (menu) e no aviso "Compiling pipelines".
 # Formato do VODKA: preset base + cores trocadas, separados por ';'. Para voltar ao laranja do VODKA, apague a linha.
@@ -214,8 +271,8 @@ if ($Larp) {
     # Nao muda pipeline nenhum, so a filtragem das texturas.
     if ($opt['anisotropy'] -ne 'default') { $env:LARP_ANISOTROPY = $opt['anisotropy'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
-    Remove-Item env:LARP_DLSS_PRESET, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini (o LARP_OVERLAY_THEME nem chega aqui: so e setado fora da AMD)
-    $env:LARP_LANGUAGE = 'pt-BR'
+    Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
+    $env:LARP_LANGUAGE = $(if ($env:STIVENLVDK_IDIOMA -eq 'pt') { 'pt-BR' } else { 'en' })
     # ETAPA 111: sobras do nucleo AMD ate a v3.7, que nao combinam com os shaders do 4.7.3 (quem atualiza copiando por cima)
     foreach ($s in '6871d6e4b3ac9a10', '926c46bab3b86bd6') { Remove-Item -LiteralPath (Join-Path $bin "larp-amd\shader-replace\$s.compute.interface") -ErrorAction SilentlyContinue }
     # o gerador da NVIDIA (dlss) nao existe na AMD: usa o MVFG
@@ -228,10 +285,18 @@ if ($Larp) {
     # No VODKA, LARP_MFG_UNLOCKER recebe o caminho da DLL (bin\sm86\version.dll + dlssg_sm86.ini + dlssg_sm86\).
     # O VODKA vai ate 4x (o Super Motion aceitaria 6x: MaxGeneratedFrames=5 no dlssg_sm86.ini).
     $env:LARP_MFG_UNLOCKER = Join-Path $bin 'sm86\version.dll'
+    # v4.0: o VODKA 0.8 pula a espera do Reflex com o Super Motion; mantemos o comportamento do 0.7.7 (fechamento em nvwgf2umx.dll)
+    $env:LARP_SL_REFLEX_SLEEP = '1'
+    $env:LARP_SL_REFLEX_MARKERS_OPT = '1'
+    $env:LARP_FLIP_REBASE = '0'
     $env:LARP_STREAMLINE_DIR = Join-Path $bin 'streamline'
 } elseif ($NativeFg) {
     # ETAPA 18/39: DLSS Frame Generation nativo da NVIDIA (RTX 40/50), sem nenhum mod: so o Streamline.
     # No VODKA o multiplicador vai ate 4x (RTX 40 pode ficar em 2x, conforme o driver).
+    # v4.0: ritmo e marcadores do Reflex como na v3.9, iguais aos do Super Motion (relatos de rastro na RTX 5000)
+    $env:LARP_SL_REFLEX_SLEEP = '1'
+    $env:LARP_SL_REFLEX_MARKERS_OPT = '1'
+    $env:LARP_FLIP_REBASE = '0'
     $env:LARP_STREAMLINE_DIR = Join-Path $bin 'streamline'
 } elseif ($Mvfg) {
     # ETAPA 39: o VODKA nao tem o MVFG. Sem mod: no F10 sobra o FSR 2x.
@@ -247,6 +312,17 @@ foreach ($k in $userLarp.Keys) { Set-Item "env:$k" $userLarp[$k] }
 $logs = Join-Path $here 'logs'
 New-Item -ItemType Directory -Force $env:LARP_CACHE_DIR, $env:LARP_DATA_DIR, $logs | Out-Null
 $log = Join-Path $logs 'play.log'
+# v4.0: guarda os 3 ultimos logs (play-anterior-1.log e o mais novo): abrir o jogo de novo apagava o log da queda
+if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 0) {
+    try {
+        foreach ($i in 2, 1) { $a = Join-Path $logs "play-anterior-$i.log"; if (Test-Path -LiteralPath $a) { Move-Item -LiteralPath $a (Join-Path $logs "play-anterior-$($i + 1).log") -Force } }
+        Move-Item -LiteralPath $log (Join-Path $logs 'play-anterior-1.log') -Force
+    } catch { }
+}
+# v4.0: os nucleos com os nomes antigos (ate a v3.9) saem quando o novo ja esta no lugar
+foreach ($par in @('vodka.exe', 'lvdknvidia.exe'), @('vodka-gtx16.exe', 'lvdkgtx.exe'), @('larp-amd\larp.exe', 'larp-amd\lvdkamd.exe')) {
+    if (Test-Path (Join-Path $bin $par[1])) { Remove-Item -LiteralPath (Join-Path $bin $par[0]) -Force -ErrorAction SilentlyContinue }
+}
 Set-Location $here
 $args_ = @('run', "`"$title`"", '--execute')
 if ($SeriesS) { $args_ += @('--console', 'series-s') }
@@ -255,7 +331,7 @@ $args_ += '--'
 if (-not $Intro) { $args_ += '-skipToIIS' }
 Write-Host "placa: $($placa.Name) -> nucleo $core"
 Write-Host "game: $title, as an Xbox Series $(if ($SeriesS) { 'S' } else { 'X' })"
-Write-Host "options.ini: $($opt['frame_rate']) frames a second, stream budget $($opt['stream_budget'])"
+Write-Host "options.ini: $($opt['frame_rate']) frames a second, stream budget $($opt['stream_budget'])$streamAuto"
 Write-Host "log:  $log"
 $p = Start-Process -FilePath (Join-Path $bin $core) -ArgumentList $args_ -NoNewWindow -PassThru `
     -RedirectStandardOutput $log -RedirectStandardError "$log.err"
@@ -263,8 +339,27 @@ $null = $p.Handle
 # VT (P1-5): CPU de 4 nucleos e o gargalo desta maquina - prioridade High reduz engasgo do jogo
 # (docs\PERFIL-RX7600-i3-9100F.md: "Prioridade High no processo" entre o que ajuda). Falha nao derruba a abertura.
 try { $p.PriorityClass = 'High' } catch { Write-Host "prioridade High indisponivel: $($_.Exception.Message)" -ForegroundColor Yellow }
+$inicio = Get-Date
+# v4.0: tempo de jogo e conquistas. Guarda a cada minuto (se o PC desligar, perde no maximo 1). Um erro aqui nunca atrapalha o jogo.
+$contado = 0; $fim = $false
+while (-not $fim) {
+    $fim = $p.WaitForExit(60000)
+    $sessao = [int]((Get-Date) - $inicio).TotalSeconds
+    if ($sessao -lt 60 -or $sessao -le $contado) { continue }
+    try {
+        if ($contado -eq 0) { . (Join-Path $bin 'conquistas.ps1'); $marcas = @(Get-LvdkMarcas) }
+        Add-LvdkTempo $sessao ($sessao - $contado) ($contado -eq 0) ($env:STIVENLVDK_MODMENU -eq '1') (Get-Date) @($marcas)
+        $contado = $sessao
+    } catch { }
+}
 $p.WaitForExit()
 Get-Content "$log.err" | Add-Content $log
 Remove-Item -LiteralPath "$log.err"
+Add-Content $log "stivenlvdk: memoria das texturas = $($opt['stream_budget'])$streamAuto"   # para o suporte
+if ($trueKeys) { Add-Content $log "stivenlvdk: $trueKeys" }   # para o suporte
 Write-Host "exit $($p.ExitCode)"
+# v4.0: fechou com erro logo ao abrir: sem a janela preta, o jogador nao veria nada
+if ($p.ExitCode -ne 0 -and ((Get-Date) - $inicio).TotalSeconds -lt 60) {
+    Show-Aviso "O jogo fechou logo ao abrir (código $($p.ExitCode)).`n`nO motivo está no arquivo:`n$log`n`nEnvie esse arquivo no suporte do Discord."
+}
 exit $p.ExitCode
