@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default'; opt_fence_wait = 'default'; opt_list_reuse = 'default'; opt_copy_batch = 'default'; alias_share = 'default'; residency_priority = 'default'; ownerless_views = 'default'; even_pacing = 'default'; no_tearing = 'default'; dstorage_file_reads = 'default'; rt_positions_mb = 'default'; tex_block_mb = 'default'; compact_textures = 'default'; thin_threads = 'default'; thin_priority = 'default'; submit_ahead = 'default'; send_as_prepared = 'default'; card_wait = 'default'; log_pipeline_compile = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp; log_pipeline_compile tambem
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default'; opt_fence_wait = 'default'; opt_list_reuse = 'default'; opt_copy_batch = 'default'; alias_share = 'default'; residency_priority = 'default'; ownerless_views = 'default'; even_pacing = 'default'; no_tearing = 'default'; dstorage_file_reads = 'default'; rt_positions_mb = 'default'; tex_block_mb = 'default'; compact_textures = 'default'; thin_threads = 'default'; thin_priority = 'default'; submit_ahead = 'default'; send_as_prepared = 'default'; card_wait = 'default'; log_pipeline_compile = 'default'; dump_pipelines = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp; log_pipeline_compile, dump_pipelines tambem
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -324,6 +324,12 @@ if ($opt['card_wait'] -notin 'default', '0', 'off', 'report', 'watchdog') {
 if ($opt['log_pipeline_compile'] -notin 'default', '0', '1') {
     throw "${ini}: log_pipeline_compile is default, 0 or 1, not $($opt['log_pipeline_compile'])"
 }
+# VT (LARP-AMD-ENV-AUDIT.md linha 663): LARP_DUMP_PIPELINES existe no lvdkamd.exe 4.7.3 mas nao no fonte
+# do VODKA 0.7.6: a SEMANTICA e UNKNOWN (so o nome, auto-descritivo - despeja as pipelines; testar A/B).
+# 0/1 liga ou desliga o despejo; default nao mexe.
+if ($opt['dump_pipelines'] -notin 'default', '0', '1') {
+    throw "${ini}: dump_pipelines is default, 0 or 1, not $($opt['dump_pipelines'])"
+}
 
 # v4.0: memoria das texturas conforme a placa. So quando o options.ini esta em "default": um numero do jogador vale sempre, e "normal" desliga.
 function Get-PlacaGB([string]$nomes) {
@@ -487,6 +493,8 @@ if ($Larp) {
     if ($opt['card_wait'] -ne 'default') { $env:LARP_CARD_WAIT = $opt['card_wait'] }
     # VT (LARP-AMD-ENV-AUDIT.md linha 699): log da compilacao de pipelines; semantica UNKNOWN (nome auto-descritivo).
     if ($opt['log_pipeline_compile'] -ne 'default') { $env:LARP_LOG_PIPELINE_COMPILE = $opt['log_pipeline_compile'] }
+    # VT (LARP-AMD-ENV-AUDIT.md linha 663): despejo das pipelines; semantica UNKNOWN (nome auto-descritivo).
+    if ($opt['dump_pipelines'] -ne 'default') { $env:LARP_DUMP_PIPELINES = $opt['dump_pipelines'] }
     # VT (Bogdy shadow.rs:932-944): refresh de sombras pula trechos sem escrita desde o ultimo passe; no Bogdy vem
     # ligado, aqui so quando o options pedir (0 desliga, alt alterna).
     if ($opt['cold_skip'] -ne 'default') { $env:LARP_COLD_SKIP = $opt['cold_skip'] }
