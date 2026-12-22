@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default'; opt_fence_wait = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -201,6 +201,12 @@ if ($opt['vignette'] -notin 'default', 'on', 'off') {
 # num run preso a 4 nucleos). 1 liga; sem valor o nucleo decide (no VODKA so 1/on/true liga).
 if ($opt['record_priority'] -notin 'default', '0', '1') {
     throw "${ini}: record_priority is default, 0 or 1, not $($opt['record_priority'])"
+}
+# Clancy (docs\environment-variables.md:325; 4.7.3: LARP-AMD-ENV-AUDIT.md secao 6, linha 277): LARP_OPT_FENCE_WAIT
+# troca a espera ocupada do fence do jogo por WaitOnAddress nativo (nao fica girando a CPU). Ja vem ligado;
+# 0 desliga, so para comparar (larpcity/larp#4477).
+if ($opt['opt_fence_wait'] -notin 'default', '0', '1') {
+    throw "${ini}: opt_fence_wait is default, 0 or 1, not $($opt['opt_fence_wait'])"
 }
 
 # v4.0: memoria das texturas conforme a placa. So quando o options.ini esta em "default": um numero do jogador vale sempre, e "normal" desliga.
@@ -406,6 +412,8 @@ if ($opt['depth_of_field'] -eq 'off') { $env:LARP_DEPTH_OF_FIELD = '0' }
 if ($opt['vignette'] -eq 'off') { $env:LARP_VIGNETTE = '0' }
 # Clancy (docs\environment-variables.md:303): prioridade "highest" nas threads que gravam listas de comando.
 if ($opt['record_priority'] -ne 'default') { $env:LARP_RECORD_PRIORITY = $opt['record_priority'] }
+# Clancy (docs\environment-variables.md:325): espera do fence por WaitOnAddress nativo; 0 volta a espera ocupada.
+if ($opt['opt_fence_wait'] -ne 'default') { $env:LARP_OPT_FENCE_WAIT = $opt['opt_fence_wait'] }
 # $env:LARP_HDR = '1'
 
 # VT: as variaveis do usuario voltam por cima dos padroes acima.
