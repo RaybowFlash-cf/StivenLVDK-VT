@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -176,6 +176,11 @@ if ($opt['cores'] -notin 'default', 'fast', 'free', 'title', 'spread', 'tiers') 
 # (docs\troubleshooting-and-crashes.md:110-114). Diagnostico: um travamento real deixa de terminar sozinho.
 if ($opt['title_watchdog'] -notin 'default', 'off', '0') {
     throw "${ini}: title_watchdog is default, off or 0, not $($opt['title_watchdog'])"
+}
+# LMB (environment-variables.md:117; 4.7.3: LARP-AMD-ENV-AUDIT.md secao 6): LARP_LOG e o filtro de log do
+# play.log (ex.: larp_loader=trace,info). Sem valor, o nucleo usa info (build de release).
+if ($opt['log_filter'] -ne 'default' -and $opt['log_filter'] -notmatch '^[a-z0-9_=,.:-]+$') {
+    throw "${ini}: log_filter is default or a log filter as larp_loader=trace,info, not $($opt['log_filter'])"
 }
 
 # v4.0: memoria das texturas conforme a placa. So quando o options.ini esta em "default": um numero do jogador vale sempre, e "normal" desliga.
@@ -371,6 +376,8 @@ if ($Larp) {
 }
 # LMB (environment-variables.md:122): 0 manda o watchdog de 30 s do jogo desistir - diagnostico de stall.
 if ($opt['title_watchdog'] -ne 'default') { $env:LARP_TITLE_WATCHDOG = '0' }
+# LMB (environment-variables.md:117): filtro do play.log (os valores do options.ini sao lidos em minusculas).
+if ($opt['log_filter'] -ne 'default') { $env:LARP_LOG = $opt['log_filter'] }
 # $env:LARP_HDR = '1'
 
 # VT: as variaveis do usuario voltam por cima dos padroes acima.
