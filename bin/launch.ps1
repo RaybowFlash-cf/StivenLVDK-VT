@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default'; opt_fence_wait = 'default'; opt_list_reuse = 'default'; opt_copy_batch = 'default'; alias_share = 'default'; residency_priority = 'default'; ownerless_views = 'default'; even_pacing = 'default'; no_tearing = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default'; opt_fence_wait = 'default'; opt_list_reuse = 'default'; opt_copy_batch = 'default'; alias_share = 'default'; residency_priority = 'default'; ownerless_views = 'default'; even_pacing = 'default'; no_tearing = 'default'; dstorage_file_reads = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -254,6 +254,12 @@ if ($opt['even_pacing'] -notin 'default', '0', '1') {
 if ($opt['no_tearing'] -notin 'default', '0', '1') {
     throw "${ini}: no_tearing is default, 0 or 1, not $($opt['no_tearing'])"
 }
+# Clancy (docs\environment-variables.md:378; 4.7.3: LARP-AMD-ENV-AUDIT.md secao 8, linha 660): LARP_DSTORAGE_FILE_READS
+# limita as leituras simultaneas dos arquivos do DirectStorage, separado da descompressao. Sem valor: o numero de
+# workers. Num SSD lento ou HD, 2 costuma ajudar. 1 a 64.
+if ($opt['dstorage_file_reads'] -notmatch '^([1-9]|[1-5][0-9]|6[0-4])$' -and $opt['dstorage_file_reads'] -ne 'default') {
+    throw "${ini}: dstorage_file_reads is default or a number from 1 to 64, not $($opt['dstorage_file_reads'])"
+}
 
 # v4.0: memoria das texturas conforme a placa. So quando o options.ini esta em "default": um numero do jogador vale sempre, e "normal" desliga.
 function Get-PlacaGB([string]$nomes) {
@@ -397,6 +403,8 @@ if ($Larp) {
     if ($opt['ownerless_views'] -ne 'default') { $env:LARP_OWNERLESS_VIEWS = $opt['ownerless_views'] }
     # Clancy (docs\environment-variables.md:332): espacamento par dos frames (1 liga).
     if ($opt['even_pacing'] -ne 'default') { $env:LARP_EVEN_PACING = $opt['even_pacing'] }
+    # Clancy (docs\environment-variables.md:378): leituras simultaneas do DirectStorage (2 em disco lento).
+    if ($opt['dstorage_file_reads'] -ne 'default') { $env:LARP_DSTORAGE_FILE_READS = $opt['dstorage_file_reads'] }
     # VT (Bogdy shadow.rs:932-944): refresh de sombras pula trechos sem escrita desde o ultimo passe; no Bogdy vem
     # ligado, aqui so quando o options pedir (0 desliga, alt alterna).
     if ($opt['cold_skip'] -ne 'default') { $env:LARP_COLD_SKIP = $opt['cold_skip'] }
