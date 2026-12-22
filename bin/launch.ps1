@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default'; opt_fence_wait = 'default'; opt_list_reuse = 'default'; opt_copy_batch = 'default'; alias_share = 'default'; residency_priority = 'default'; ownerless_views = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default'; opt_fence_wait = 'default'; opt_list_reuse = 'default'; opt_copy_batch = 'default'; alias_share = 'default'; residency_priority = 'default'; ownerless_views = 'default'; even_pacing = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -242,6 +242,12 @@ if ($opt['ownerless_views'] -ne 'default') {
         throw "${ini}: ownerless_views is default or a number from 0 to 1048576, not $($opt['ownerless_views'])"
     }
 }
+# Clancy (docs\environment-variables.md:332; 4.7.3: LARP-AMD-ENV-AUDIT.md secao 8, linha 664): LARP_EVEN_PACING
+# espaca os frames: um frame so comeca um intervalo depois do anterior e nunca adianta para "recuperar" um atrasado
+# (um frame de 45 ms seguido de um de 14 ms aparece como tremor). 1 liga; sem valor o nucleo decide.
+if ($opt['even_pacing'] -notin 'default', '0', '1') {
+    throw "${ini}: even_pacing is default, 0 or 1, not $($opt['even_pacing'])"
+}
 
 # v4.0: memoria das texturas conforme a placa. So quando o options.ini esta em "default": um numero do jogador vale sempre, e "normal" desliga.
 function Get-PlacaGB([string]$nomes) {
@@ -383,6 +389,8 @@ if ($Larp) {
     if ($opt['residency_priority'] -ne 'default') { $env:LARP_RESIDENCY_PRIORITY = $opt['residency_priority'] }
     # Clancy (docs\environment-variables.md:288): teto das views sem recurso (0 = guarda todas, como antes).
     if ($opt['ownerless_views'] -ne 'default') { $env:LARP_OWNERLESS_VIEWS = $opt['ownerless_views'] }
+    # Clancy (docs\environment-variables.md:332): espacamento par dos frames (1 liga).
+    if ($opt['even_pacing'] -ne 'default') { $env:LARP_EVEN_PACING = $opt['even_pacing'] }
     # VT (Bogdy shadow.rs:932-944): refresh de sombras pula trechos sem escrita desde o ultimo passe; no Bogdy vem
     # ligado, aqui so quando o options pedir (0 desliga, alt alterna).
     if ($opt['cold_skip'] -ne 'default') { $env:LARP_COLD_SKIP = $opt['cold_skip'] }
