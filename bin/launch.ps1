@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb e dstorage_workers: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers e dstorage_staging_mb: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -160,6 +160,11 @@ if ($opt['host_ram_floor_mb'] -ne 'default') {
 # de workers de descompressao do DirectStorage (automatico: min(nucleos logicos, 4); 6 com 16+ e 24 GB).
 if ($opt['dstorage_workers'] -notmatch '^([1-9]|[1-5][0-9]|6[0-4])$' -and $opt['dstorage_workers'] -ne 'default') {
     throw "${ini}: dstorage_workers is default or a number from 1 to 64, not $($opt['dstorage_workers'])"
+}
+# LMB (environment-variables.md:119; 4.7.3: LARP-AMD-ENV-AUDIT.md secao 6): LARP_DSTORAGE_STAGING_MB e o
+# buffer de staging do DirectStorage em MiB (16 a 512; o padrao e o tamanho que o jogo pede, 32).
+if ($opt['dstorage_staging_mb'] -ne 'default' -and $opt['dstorage_staging_mb'] -notmatch '^(1[6-9]|[2-9][0-9]|[1-4][0-9]{2}|50[0-9]|51[0-2])$') {
+    throw "${ini}: dstorage_staging_mb is default or a number of MB from 16 to 512, not $($opt['dstorage_staging_mb'])"
 }
 
 # v4.0: memoria das texturas conforme a placa. So quando o options.ini esta em "default": um numero do jogador vale sempre, e "normal" desliga.
@@ -315,6 +320,8 @@ if ($Larp) {
     if ($opt['host_ram_floor_mb'] -ne 'default') { $env:LARP_HOST_RAM_FLOOR_MB = $opt['host_ram_floor_mb'] }
     # LMB (environment-variables.md:118): workers do DirectStorage; menos workers alivia CPU fraca.
     if ($opt['dstorage_workers'] -ne 'default') { $env:LARP_DSTORAGE_WORKERS = $opt['dstorage_workers'] }
+    # LMB (environment-variables.md:119): staging do DirectStorage; maior para NVMe rapido, menor economiza RAM.
+    if ($opt['dstorage_staging_mb'] -ne 'default') { $env:LARP_DSTORAGE_STAGING_MB = $opt['dstorage_staging_mb'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = $(if ($env:STIVENLVDK_IDIOMA -eq 'pt') { 'pt-BR' } else { 'en' })
