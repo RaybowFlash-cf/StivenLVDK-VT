@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy e texture_detail: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail e kept_mips_mb: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -131,6 +131,14 @@ if ($opt['anisotropy'] -notin 'default', '0', '2', '4', '8', '16') {
 # para placa cuja memoria enche. full = o que o jogo pede; 1/2 = um ou dois niveis abaixo.
 if ($opt['texture_detail'] -notin 'default', 'full', '1', '2') {
     throw "${ini}: texture_detail is default, full, 1 or 2, not $($opt['texture_detail'])"
+}
+# LMB (environment-variables.md:132; 4.7.3: LARP-AMD-ENV-AUDIT.md secao 6): LARP_KEPT_MIPS_MB e o teto
+# do cache de mips sem uso (o padrao e 1/24 do alvo da placa, entre 128 e 512 MB). 0 desliga o cache.
+if ($opt['kept_mips_mb'] -ne 'default') {
+    $keptMips = 0
+    if (-not [int]::TryParse($opt['kept_mips_mb'], [ref]$keptMips) -or $keptMips -lt 0 -or $keptMips -gt 1024) {
+        throw "${ini}: kept_mips_mb is default or a number of MB from 0 to 1024, not $($opt['kept_mips_mb'])"
+    }
 }
 
 # v4.0: memoria das texturas conforme a placa. So quando o options.ini esta em "default": um numero do jogador vale sempre, e "normal" desliga.
@@ -278,6 +286,8 @@ if ($Larp) {
     if ($opt['anisotropy'] -ne 'default') { $env:LARP_ANISOTROPY = $opt['anisotropy'] }
     # LMB (environment-variables.md:64): texturas streamadas mais grossas; 8 GB enche rapido (F9, linha da VRAM).
     if ($opt['texture_detail'] -ne 'default') { $env:LARP_TEXTURE_DETAIL = $opt['texture_detail'] }
+    # LMB (environment-variables.md:132): teto do cache de mips ociosos; 0 o desliga (devolve VRAM).
+    if ($opt['kept_mips_mb'] -ne 'default') { $env:LARP_KEPT_MIPS_MB = $opt['kept_mips_mb'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = $(if ($env:STIVENLVDK_IDIOMA -eq 'pt') { 'pt-BR' } else { 'en' })
