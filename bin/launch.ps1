@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb e inflate_cache_mb: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb e host_ram_floor_mb: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -146,6 +146,14 @@ if ($opt['inflate_cache_mb'] -ne 'default') {
     $inflateMb = 0
     if (-not [int]::TryParse($opt['inflate_cache_mb'], [ref]$inflateMb) -or $inflateMb -lt 0 -or $inflateMb -gt 2048) {
         throw "${ini}: inflate_cache_mb is default or a number of MB from 0 to 2048, not $($opt['inflate_cache_mb'])"
+    }
+}
+# LMB (environment-variables.md:124; 4.7.3: LARP-AMD-ENV-AUDIT.md secao 6): LARP_HOST_RAM_FLOOR_MB e a menor
+# RAM fisica livre (MB) para fazer nova copia-sombra na placa; abaixo dela a copia fica no host. 0 desliga.
+if ($opt['host_ram_floor_mb'] -ne 'default') {
+    $ramFloor = 0
+    if (-not [int]::TryParse($opt['host_ram_floor_mb'], [ref]$ramFloor) -or $ramFloor -lt 0 -or $ramFloor -gt 65536) {
+        throw "${ini}: host_ram_floor_mb is default or a number of MB from 0 to 65536, not $($opt['host_ram_floor_mb'])"
     }
 }
 
@@ -298,6 +306,8 @@ if ($Larp) {
     if ($opt['kept_mips_mb'] -ne 'default') { $env:LARP_KEPT_MIPS_MB = $opt['kept_mips_mb'] }
     # LMB (environment-variables.md:157): cache de zlib do DirectStorage; 0 devolve a RAM (Low RAM usa 0).
     if ($opt['inflate_cache_mb'] -ne 'default') { $env:LARP_INFLATE_CACHE_MB = $opt['inflate_cache_mb'] }
+    # LMB (environment-variables.md:124): piso de RAM livre para copias-sombra na placa; 0 desliga o piso.
+    if ($opt['host_ram_floor_mb'] -ne 'default') { $env:LARP_HOST_RAM_FLOOR_MB = $opt['host_ram_floor_mb'] }
     $env:LARP_CACHE_DIR = Join-Path $here 'cache-amd'
     Remove-Item env:LARP_DLSS_PRESET, env:LARP_OVERLAY_THEME, env:STIVENLVDK_RESOLUTION -ErrorAction SilentlyContinue   # o Larp le a resolution do settings.ini
     $env:LARP_LANGUAGE = $(if ($env:STIVENLVDK_IDIOMA -eq 'pt') { 'pt-BR' } else { 'en' })
