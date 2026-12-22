@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $bin 'manter-truekeys.txt'))) {
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default'; opt_fence_wait = 'default'; opt_list_reuse = 'default'; opt_copy_batch = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
+$opt = @{ frame_rate = '60'; stream_budget = 'default'; fsr_fg_version = 'default'; amd_glass_prepass = 'default'; host_max_wave = 'default'; no_live_quads = 'default'; bvh_fences = 'default'; coherent_views = 'default'; heap_first_lane = 'default'; opt_view_mirror = 'default'; opt_release_held = 'default'; cold_skip = 'default'; d3d12_dred = 'default'; mem_log = 'default'; anisotropy = 'default'; texture_detail = 'default'; kept_mips_mb = 'default'; inflate_cache_mb = 'default'; host_ram_floor_mb = 'default'; dstorage_workers = 'default'; dstorage_staging_mb = 'default'; cores = 'default'; title_watchdog = 'default'; log_filter = 'default'; perf_overlay = 'default'; depth_of_field = 'default'; vignette = 'default'; record_priority = 'default'; opt_fence_wait = 'default'; opt_list_reuse = 'default'; opt_copy_batch = 'default'; alias_share = 'default' }   # fsr_fg_version, amd_glass_prepass, host_max_wave, no_live_quads, bvh_fences, coherent_views, heap_first_lane, opt_view_mirror, opt_release_held, cold_skip, d3d12_dred, mem_log, anisotropy, texture_detail, kept_mips_mb, inflate_cache_mb, host_ram_floor_mb, dstorage_workers, dstorage_staging_mb e cores: so no nucleo do Larp
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -219,6 +219,13 @@ if ($opt['opt_list_reuse'] -notin 'default', '0', '1') {
 # com barreira global de COPY_DEST. 1 liga; sem valor o nucleo decide. So muda como as copias sao enviadas.
 if ($opt['opt_copy_batch'] -notin 'default', '0', '1') {
     throw "${ini}: opt_copy_batch is default, 0 or 1, not $($opt['opt_copy_batch'])"
+}
+# Clancy (docs\environment-variables.md:76; 4.7.3: LARP-AMD-ENV-AUDIT.md secao 6, linha 164): LARP_ALIAS_SHARE
+# diz se as render targets do jogo dividem a memoria da placa. Sem valor: automatico (numa 8 GB, divide conforme a
+# resolucao). 1 forca dividir (cerca de 1,1 GB a menos em 8 GB a 1440p nativo); 0 nunca divide, e o que tira os
+# pontilhados coloridos nas beiradas da agua em algumas placas (RX 9070 XT, RTX 3060/5060).
+if ($opt['alias_share'] -notin 'default', '0', '1') {
+    throw "${ini}: alias_share is default, 0 or 1, not $($opt['alias_share'])"
 }
 
 # v4.0: memoria das texturas conforme a placa. So quando o options.ini esta em "default": um numero do jogador vale sempre, e "normal" desliga.
@@ -430,6 +437,8 @@ if ($opt['vignette'] -eq 'off') { $env:LARP_VIGNETTE = '0' }
 if ($opt['record_priority'] -ne 'default') { $env:LARP_RECORD_PRIORITY = $opt['record_priority'] }
 # Clancy (docs\environment-variables.md:325): espera do fence por WaitOnAddress nativo; 0 volta a espera ocupada.
 if ($opt['opt_fence_wait'] -ne 'default') { $env:LARP_OPT_FENCE_WAIT = $opt['opt_fence_wait'] }
+# Clancy (docs\environment-variables.md:76): memoria das render targets dividida (1) ou propria (0); sem valor, automatico.
+if ($opt['alias_share'] -ne 'default') { $env:LARP_ALIAS_SHARE = $opt['alias_share'] }
 # $env:LARP_HDR = '1'
 
 # VT: as variaveis do usuario voltam por cima dos padroes acima.
